@@ -75,6 +75,7 @@ import { ApiError, roleLabels, type AuthUser } from "./auth";
 import { TripReviews } from "./components/TripReviews";
 import { OrdersView, type CommitWorkbench } from "./components/OrdersView";
 import { VehicleHistory } from "./components/VehicleHistory";
+import { UnitAvailability } from "./components/UnitAvailability";
 import { CirculationSummary } from "./components/UnitRecords";
 import { PeriodicReviews } from "./components/PeriodicReviews";
 import { availableStock } from "./orders";
@@ -1011,6 +1012,16 @@ export default function Workbench({
             <>
               {user.role === "ADMIN" && catalogSection === "vehicles" && (
                 <CirculationSummary vehicles={buses} data={workbench} />
+              )}
+              {catalogSection === "vehicles" && (
+                <UnitAvailability
+                  vehicles={buses}
+                  data={workbench}
+                  onOpenVehicle={(vehicle) => {
+                    setVehicleId(vehicle.id);
+                    setView("vehicle-history");
+                  }}
+                />
               )}
               <CatalogManager
                 key={catalogSection}

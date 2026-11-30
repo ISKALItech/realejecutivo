@@ -35,6 +35,7 @@ docs/
 - Entradas con costo histórico, entregas/devoluciones y existencias transaccionales. Piezas enteras y litros en pasos de 0.5 para cantidades previstas.
 - CAF cada 15,000 km, revisión general cada 30 días y emergencia cada 90 días. El vencimiento avisa, no bloquea. Se conservan plantillas históricas capturadas.
 - Historial filtrable, incidencias/reparaciones y revisión pre/post de viaje con cierre único del caso. Cerrar un caso u orden no autoriza circulación.
+- En **Unidades**, administración y mecánica pueden filtrar la disponibilidad técnica por autorización registrada y ver incidencias sin resolver, órdenes abiertas, motivos de pausa y fechas estimadas. Desde cada fila se abre el expediente de la unidad.
 - Borradores privados por usuario en PostgreSQL; los formularios aún no guardados viven solo en memoria.
 - Consulta «Estado de la unidad» en ventana emergente desde pre/post, con detalle, sin perder la captura ni exponer costos/autores ajenos al chofer. Contadores de artículos propios de la unidad con faltantes/recuperaciones auditados; observaciones obligatorias con falla o cambio de cantidad y solicitud vinculada opcional. Al iniciar un viaje se actualiza el catálogo desde la API.
 - Orden física imprimible para eléctrico/carrocero, además de la requisición existente; sin cuentas de técnicos.
