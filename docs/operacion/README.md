@@ -14,3 +14,5 @@ Pendientes para definir antes de operar con información real:
 - Infraestructura, costos y responsables de soporte.
 
 No hay infraestructura de producción configurada. No cargar datos reales hasta definir los controles mínimos.
+
+Para desplegar un entorno de pruebas fuera de Codex, consulta el [piloto en Render](piloto-render.md).
