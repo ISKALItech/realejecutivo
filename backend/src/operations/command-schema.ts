@@ -304,6 +304,7 @@ const commandSchema = z.discriminatedUnion('type', [
           odometer: integer,
           performedServiceIds: z.array(id).max(100),
           authorizeCirculation: z.boolean().optional(),
+          supplyVarianceReason: z.string().max(2000).optional(),
           unperformedReasons: z.record(id, text),
           notes: text,
         })

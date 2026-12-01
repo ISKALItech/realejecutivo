@@ -275,6 +275,7 @@ export type SavedOrder = {
     odometer: number;
     performedServiceIds: string[];
     unperformedReasons: Record<string, string>;
+    supplyVarianceReason?: string;
     notes: string;
     actorId: string;
     actorName: string;

@@ -160,6 +160,9 @@ export function CompleteOrder({
         <p>
           Terminada: {order.completion.date} · {order.completion.odometer} km ·{" "}
           {order.completion.actorName} · {order.completion.notes}
+          {order.completion.supplyVarianceReason && (
+            <span> · Motivo del surtido parcial: {order.completion.supplyVarianceReason}</span>
+          )}
         </p>
       )}
       <h4>Movimientos y seguimiento</h4>

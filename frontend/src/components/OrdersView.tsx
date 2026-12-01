@@ -30,6 +30,9 @@ import {
   managesOrders,
   managesStock,
   orderMaterials,
+  orderedPartTotals,
+  hasPartialSupply,
+  pendingSupply,
   orderCategory,
   materialsPendingConfirmation,
   type OrderCategory,
@@ -220,6 +223,11 @@ export function OrdersView({
     (item) => item.id === order.form.sourceRequestId,
   );
   const rows = orderMaterials(order);
+  const unissuedParts = (order.form.orderedParts ?? []).filter((part) => {
+    const totals = orderedPartTotals(order, part.partId);
+    return totals.delivered <= totals.returned;
+  });
+  const waitingForWarehouse = materialsPendingConfirmation(order).length > 0 || unissuedParts.length > 0;
   return (
     <>
       <section className="card order-detail">
@@ -305,9 +313,9 @@ export function OrdersView({
               </button>
               <button
                 className="button primary"
-                disabled={materialsPendingConfirmation(order).length > 0}
+                disabled={waitingForWarehouse}
                 title={
-                  materialsPendingConfirmation(order).length
+                  waitingForWarehouse
                     ? "Falta la entrega confirmada por almacén."
                     : undefined
                 }
@@ -348,22 +356,14 @@ export function OrdersView({
             </button>
           )}
         </div>
-        {canExecute &&
-          order.status === "En proceso" &&
-          materialsPendingConfirmation(order).length > 0 && (
-            <div className="notice error" role="status">
-              Para finalizar, almacén debe confirmar la entrega de:{" "}
-              {materialsPendingConfirmation(order)
-                .map(
-                  (row) =>
-                    catalogs.products.find(
-                      (product) => product.id === row.productId,
-                    )?.name ?? row.productId,
-                )
-                .join(", ")}
-              . Puede entregar la misma cantidad estimada.
-            </div>
-          )}
+        {canExecute && order.status === "En proceso" && waitingForWarehouse && (
+          <div className="notice error" role="status">
+            Para finalizar, almacén debe confirmar la entrega de:{" "}
+            {[...materialsPendingConfirmation(order).map(
+              (row) => catalogs.products.find((product) => product.id === row.productId)?.name ?? row.productId,
+            ), ...unissuedParts.map((part) => part.name)].join(", ")}.
+          </div>
+        )}
         <dl className="preview-details">
           <div>
             <dt>Responsable de toda la orden</dt>
@@ -446,6 +446,7 @@ export function OrdersView({
                 <th>Entregada</th>
                 <th>Devuelta</th>
                 <th>Neto</th>
+                <th>Faltante vs. estimación</th>
               </tr>
             </thead>
             <tbody>
@@ -461,6 +462,7 @@ export function OrdersView({
                     <td>{row.delivered}</td>
                     <td>{row.returned}</td>
                     <td>{row.delivered - row.returned}</td>
+                    <td>{displayQuantity.format(pendingSupply(row.estimated, row.delivered - row.returned))}</td>
                   </tr>
                 );
               })}
@@ -492,6 +494,9 @@ export function OrdersView({
                 {order.completion.odometer} km
               </strong>
               <p>{order.completion.notes || "Sin observaciones adicionales"}</p>
+              {order.completion.supplyVarianceReason && (
+                <p>Motivo del surtido parcial: {order.completion.supplyVarianceReason}</p>
+              )}
               <small>
                 {order.completion.actorName}. Finalizar no autoriza circulación
                 ni resuelve automáticamente incidencias.
@@ -619,20 +624,16 @@ export function OrdersView({
       {!!order.form.orderedParts?.length && (
         <section className="card">
           <h3>Piezas por pedido · Recepción y salida de almacén</h3>
-          {order.form.orderedParts.map((p) => (
-            <p key={p.partId}>
-              {p.identifier} · {p.name} · Solicitado: {p.quantity} · Recibido:{" "}
-              {(order.partConfirmations ?? [])
-                .flatMap((c) => c.lines)
-                .filter((l) => l.partId === p.partId)
-                .reduce((n, l) => n + l.received, 0)}{" "}
-              · Entrega neta:{" "}
-              {(order.partConfirmations ?? [])
-                .flatMap((c) => c.lines)
-                .filter((l) => l.partId === p.partId)
-                .reduce((n, l) => n + l.delivered - l.returned, 0)}
-            </p>
-          ))}
+          {order.form.orderedParts.map((part) => {
+            const { received, delivered, returned } = orderedPartTotals(order, part.partId);
+            return (
+              <p key={part.partId}>
+                <strong>{part.identifier} · {part.name}</strong><br />
+                Solicitadas: {part.quantity} · Recibidas: {received} · Entregadas: {delivered} · Devueltas: {returned}<br />
+                Pendientes de recibir: {pendingSupply(part.quantity, received)} · Pendientes de surtir: {pendingSupply(part.quantity, delivered - returned)}
+              </p>
+            );
+          })}
           {managesStock(user) && order.status !== "Finalizada" && (
             <form
               onSubmit={(e) => {
@@ -783,6 +784,8 @@ export function OrdersView({
   );
 }
 
+const displayQuantity = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 });
+
 function FinishForm({
   order,
   error,
@@ -806,6 +809,7 @@ function FinishForm({
           unperformedReasons: reasons,
           notes: String(fields.get("notes") ?? ""),
           authorizeCirculation: fields.get("authorizeCirculation") === "on",
+          supplyVarianceReason: String(fields.get("supplyVarianceReason") ?? "") || undefined,
         });
       }}
     >
@@ -875,6 +879,12 @@ function FinishForm({
           </div>
         ))}
       </div>
+      {hasPartialSupply(order) && (
+        <label className="field">
+          Motivo del surtido parcial *
+          <textarea name="supplyVarianceReason" required maxLength={2000} rows={3} />
+        </label>
+      )}
       <label className="field">
         Trabajo y observaciones finales
         <textarea name="notes" maxLength={2000} rows={3} />
@@ -949,6 +959,7 @@ function MaterialsForm({
               <th>Estimada</th>
               <th>Entregada total</th>
               <th>Devuelta total</th>
+              <th>Faltante confirmado</th>
             </tr>
           </thead>
           <tbody>
@@ -996,6 +1007,7 @@ function MaterialsForm({
                       />
                     </td>
                   ))}
+                  <td>{displayQuantity.format(pendingSupply(original.estimated, original.delivered - original.returned))}</td>
                 </tr>
               );
             })}

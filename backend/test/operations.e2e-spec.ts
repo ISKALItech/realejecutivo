@@ -1023,7 +1023,7 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
             identifier: '',
             name: '',
             supplier: '',
-            quantity: 1,
+            quantity: 2,
             unitCost: 9999,
           },
         ],
@@ -1119,7 +1119,7 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
       { type: 'external.record', vehicleId, input },
       400,
     );
-    await command('mechanic', {
+    const finishPartial: Command = {
       type: 'order.finish',
       id,
       input: {
@@ -1130,10 +1130,16 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
         notes: 'Revisado',
         authorizeCirculation: true,
       },
+    };
+    await command('mechanic', finishPartial, 400);
+    await command('mechanic', {
+      ...finishPartial,
+      input: { ...finishPartial.input, supplyVarianceReason: 'Solo se necesitó una pieza' },
     });
     const state = await latest();
     const order = state.workbench.orders.find((v) => v.id === id)!;
     expect(order.status).toBe('Finalizada');
+    expect(order.completion?.supplyVarianceReason).toBe('Solo se necesitó una pieza');
     expect(order.form.assignee?.name).toBe('Proveedor service');
     expect(order.form.orderedParts?.[0].unitCost).toBe(100);
     expect(order.partConfirmations).toHaveLength(1);

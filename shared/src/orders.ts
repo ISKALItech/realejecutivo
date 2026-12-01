@@ -70,6 +70,28 @@ export const materialsPendingConfirmation = (order: SavedOrder) =>
     (row) => row.estimated > 0 && row.delivered - row.returned <= 1e-9,
   );
 
+export const pendingSupply = (requested: number, supplied: number) =>
+  requested - supplied > 1e-6 ? requested - supplied : 0;
+
+export function orderedPartTotals(order: SavedOrder, partId: string) {
+  return (order.partConfirmations ?? []).flatMap((event) => event.lines)
+    .filter((line) => line.partId === partId)
+    .reduce((totals, line) => ({
+      received: totals.received + line.received,
+      delivered: totals.delivered + line.delivered,
+      returned: totals.returned + line.returned,
+    }), { received: 0, delivered: 0, returned: 0 });
+}
+
+export function hasPartialSupply(order: SavedOrder) {
+  return orderMaterials(order).some(
+    (row) => pendingSupply(row.estimated, row.delivered - row.returned) > 0,
+  ) || (order.form.orderedParts ?? []).some((part) => {
+    const totals = orderedPartTotals(order, part.partId);
+    return pendingSupply(part.quantity, totals.delivered - totals.returned) > 0;
+  });
+}
+
 export function availableStock(product: Product, orders: SavedOrder[]): number {
   const entries = product.entries.reduce(
     (sum, entry) => sum + entry.quantity,
@@ -204,6 +226,7 @@ export function validOrderMetadata(order: SavedOrder): boolean {
         completion.actorName,
         completion.notes,
       ].every(text) ||
+      (completion.supplyVarianceReason !== undefined && !text(completion.supplyVarianceReason)) ||
       !Number.isSafeInteger(completion.odometer) ||
       completion.odometer < 0 ||
       !Array.isArray(completion.performedServiceIds) ||
@@ -277,6 +300,7 @@ export function finishOrder(
     unperformedReasons: Record<string, string>;
     notes: string;
     authorizeCirculation?: boolean;
+    supplyVarianceReason?: string;
   },
 ): Workbench {
   if (!managesOrders(user))
@@ -289,15 +313,15 @@ export function finishOrder(
       "No puedes finalizar: almacén debe confirmar la entrega de cada material requerido. La entrega puede ser igual a la estimación.",
     );
   for (const part of order.form.orderedParts ?? []) {
-    const lines =
-      order.partConfirmations
-        ?.flatMap((v) => v.lines)
-        .filter((v) => v.partId === part.partId) ?? [];
-    if (lines.reduce((n, v) => n + v.delivered - v.returned, 0) <= 0)
+    const totals = orderedPartTotals(order, part.partId);
+    if (totals.delivered - totals.returned <= 0)
       throw new Error(
         "Almacén debe confirmar la entrega de cada pieza por pedido.",
       );
   }
+  const supplyVarianceReason = input.supplyVarianceReason?.trim();
+  if (hasPartialSupply(order) && !supplyVarianceReason)
+    throw new Error("Explica por qué se finaliza con cantidades pendientes de surtir.");
   if (
     !validPastDate(input.date) ||
     !Number.isSafeInteger(input.odometer) ||
@@ -329,6 +353,7 @@ export function finishOrder(
   const completion = {
     ...input,
     notes: input.notes.trim(),
+    supplyVarianceReason: supplyVarianceReason || undefined,
     actorId: user.id,
     actorName: user.name,
     recordedAt,

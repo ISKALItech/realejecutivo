@@ -149,8 +149,10 @@ test("work cannot finish before warehouse confirms materials; equal-to-estimated
   await user.clear(screen.getByLabelText("Entregada Aceite de motor 15W-40"));
   await user.type(
     screen.getByLabelText("Entregada Aceite de motor 15W-40"),
-    "5",
+    "2",
   );
+  await user.clear(screen.getByLabelText("Devuelta Aceite de motor 15W-40"));
+  await user.type(screen.getByLabelText("Devuelta Aceite de motor 15W-40"), "1");
   await user.click(
     screen.getByRole("button", { name: "Confirmar materiales" }),
   );
@@ -167,7 +169,11 @@ test("work cannot finish before warehouse confirms materials; equal-to-estimated
   await user.click(
     screen.getByRole("button", { name: "Confirmar finalización" }),
   );
+  expect(loadWorkbench().orders[0].status).toBe("En proceso");
+  await user.type(screen.getByLabelText(/Motivo del surtido parcial/), "Solo se requirió un litro");
+  await user.click(screen.getByRole("button", { name: "Confirmar finalización" }));
   expect(loadWorkbench().orders[0].status).toBe("Finalizada");
+  expect(loadWorkbench().orders[0].completion?.supplyVarianceReason).toBe("Solo se requirió un litro");
   expect(screen.getByRole("button", { name: "Finalizadas" })).toHaveAttribute(
     "aria-pressed",
     "true",
