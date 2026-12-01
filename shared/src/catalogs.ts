@@ -126,6 +126,13 @@ export function loadCatalogs(
         texts(item, ["id", "sku", "name", "description"]) &&
         ["pza", "L"].includes(String(item.unit)) &&
         finite(item.cost) &&
+        (item.location === undefined || typeof item.location === "string") &&
+        (item.counts === undefined || (
+          Array.isArray(item.counts) && item.counts.every((count) =>
+            record(count) && texts(count, ["id", "reason", "recordedAt", "actorId", "actorName"]) &&
+            finite(count.previous) && finite(count.counted) && count.counted >= 0,
+          )
+        )) &&
         Array.isArray(item.entries) &&
         item.entries.every(
           (entry) =>
@@ -232,7 +239,8 @@ export function persistCatalogs(value: Catalogs): void {
   domainStorage().setItem(CATALOGS_KEY, JSON.stringify(value));
 }
 export const stock = (product: Product) =>
-  product.entries.reduce((sum, entry) => sum + entry.quantity, 0);
+  product.entries.reduce((sum, entry) => sum + entry.quantity, 0) +
+  (product.counts ?? []).reduce((sum, count) => sum + count.counted - count.previous, 0);
 export const reviewFrequency = (review: ReviewType) =>
   review.frequency === "days"
     ? `Cada ${review.intervalDays} días`
@@ -370,6 +378,7 @@ export function saveProduct(
     name: string;
     description: string;
     unit: Product["unit"];
+    location?: string;
     minStock?: number | null;
     maxStock?: number | null;
   },
@@ -399,6 +408,8 @@ export function saveProduct(
     input.minStock > input.maxStock
   )
     throw new Error("El stock mínimo no puede superar al máximo.");
+  const location = input.location?.trim() ?? previous?.location;
+  if (location && location.length > 120) throw new Error("Usa hasta 120 caracteres para la ubicación.");
   const name = input.name.trim();
   if (!sku || !name || sku.length > 40 || name.length > 150)
     throw new Error(
@@ -425,6 +436,8 @@ export function saveProduct(
     id: old?.id ?? crypto.randomUUID(),
     cost: old?.cost ?? initial.unitCost,
     entries: old?.entries ?? [],
+    location,
+    counts: old?.counts,
   };
   const next = {
     ...data,

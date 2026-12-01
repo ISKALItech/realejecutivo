@@ -1030,6 +1030,8 @@ export default function Workbench({
                 onCommit={commitCatalogs}
                 canEdit={canEditCatalog(catalogSection)}
                 stockBalances={stockBalances}
+                stockOrders={workbench.orders}
+                stockUser={user}
                 onOpenVehicle={(vehicle) => {
                   setVehicleId(vehicle.id);
                   setView("vehicle-history");

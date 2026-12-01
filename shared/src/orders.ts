@@ -1,3 +1,4 @@
+import { stock, type Catalogs } from "./catalogs";
 import type { AuthUser } from "./auth";
 import type { Product, SavedOrder } from "./data";
 import type { Workbench } from "./requests";
@@ -93,10 +94,6 @@ export function hasPartialSupply(order: SavedOrder) {
 }
 
 export function availableStock(product: Product, orders: SavedOrder[]): number {
-  const entries = product.entries.reduce(
-    (sum, entry) => sum + entry.quantity,
-    0,
-  );
   const net = orders.reduce(
     (sum, order) =>
       sum +
@@ -110,8 +107,45 @@ export function availableStock(product: Product, orders: SavedOrder[]): number {
       ),
     0,
   );
-  return Math.round((entries - net) * 1e6) / 1e6;
+  return Math.round((stock(product) - net) * 1e6) / 1e6;
 }
+export function recordStockCount(
+  catalogs: Catalogs,
+  orders: SavedOrder[],
+  user: AuthUser,
+  productId: string,
+  input: { expected: number; counted: number; reason: string },
+): Catalogs {
+  if (!managesStock(user)) throw new Error("Solo almacén o administración registra conteos.");
+  const product = catalogs.products.find((item) => item.id === productId);
+  if (!product) throw new Error("El artículo no está disponible.");
+  const previous = availableStock(product, orders);
+  if (input.expected !== previous)
+    throw new Error("La existencia cambió durante el conteo. Revisa el saldo y vuelve a contar.");
+  const scale = product.unit === "pza" ? 1 : 1000;
+  const scaled = input.counted * scale;
+  if (input.counted < 0 || !Number.isSafeInteger(Math.round(scaled)) ||
+      Math.abs(scaled - Math.round(scaled)) > 1e-7)
+    throw new Error("Captura piezas enteras o litros con hasta tres decimales.");
+  const reason = input.reason.trim();
+  if (!reason || reason.length > 500) throw new Error("Escribe un motivo de hasta 500 caracteres.");
+  const count = {
+    id: crypto.randomUUID(),
+    previous,
+    counted: input.counted,
+    reason,
+    recordedAt: new Date().toISOString(),
+    actorId: user.id,
+    actorName: user.name,
+  };
+  return {
+    ...catalogs,
+    products: catalogs.products.map((item) => item.id === productId
+      ? { ...item, counts: [...(item.counts ?? []), count] }
+      : item),
+  };
+}
+
 export const actualMaterialCost = (order: SavedOrder) =>
   (order.materialConfirmations ?? []).reduce(
     (sum, confirmation) =>

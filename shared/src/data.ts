@@ -16,7 +16,18 @@ export type Vehicle = {
 export const vehicleTypeLabel = (type: Vehicle["type"]) =>
   type === "truck" ? "Sprinter" : "Autobús";
 
+export type StockCount = {
+  id: string;
+  previous: number;
+  counted: number;
+  reason: string;
+  recordedAt: string;
+  actorId: string;
+  actorName: string;
+};
 export type Product = {
+  location?: string;
+  counts?: StockCount[];
   minStock?: number | null;
   maxStock?: number | null;
   id: string;

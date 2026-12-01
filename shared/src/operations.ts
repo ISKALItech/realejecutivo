@@ -32,6 +32,7 @@ import {
   changeOrder,
   finishOrder,
   confirmMaterials,
+  recordStockCount,
   dateToday,
 } from "./orders";
 import {
@@ -83,6 +84,7 @@ export type Command =
       id?: string;
       clientId: string;
     }
+  | { type: "stock.count"; id: string; input: Parameters<typeof recordStockCount>[4] }
   | {
       type: "stock.add";
       id: string;
@@ -179,6 +181,7 @@ export function permitted(user: AuthUser, type: Command["type"]): boolean {
     return [
       "product.save",
       "stock.add",
+      "stock.count",
       "materials.confirm",
       "parts.confirm",
     ].includes(type);
@@ -324,6 +327,9 @@ export function applyCommand(
         command.id,
       );
       identify(next.catalogs.products, command.id, command.clientId);
+      break;
+    case "stock.count":
+      next.catalogs = recordStockCount(c, next.workbench.orders, user, command.id, command.input);
       break;
     case "stock.add":
       next.catalogs = addStockEntry(c, command.id, command.input);

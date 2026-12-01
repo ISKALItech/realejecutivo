@@ -224,6 +224,7 @@ const commandSchema = z.discriminatedUnion('type', [
           name: short,
           description: text,
           unit: z.enum(['pza', 'L']),
+          location: z.string().max(120).optional(),
           minStock: amount.nullable().optional(),
           maxStock: amount.nullable().optional(),
         })
@@ -232,6 +233,15 @@ const commandSchema = z.discriminatedUnion('type', [
       ...client,
     })
     .strict(),
+  z.object({
+    type: z.literal('stock.count'),
+    id,
+    input: z.object({
+      expected: z.number().finite(),
+      counted: amount,
+      reason: z.string().max(500),
+    }).strict(),
+  }).strict(),
   z.object({ type: z.literal('stock.add'), id, input: entry }).strict(),
   z
     .object({

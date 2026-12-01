@@ -1,3 +1,4 @@
+import { recordStockCount as applyCount } from "../../shared/src/orders";
 import * as d from "../../shared/src/catalogs";
 import { track, persistTracked, remoteEnabled } from "./operations-client";
 export * from "../../shared/src/catalogs";
@@ -43,3 +44,6 @@ export const saveReview: typeof d.saveReview = (data, input, id) => {
     clientId: id ?? next.reviews.at(-1)!.id,
   });
 };
+
+export const recordStockCount: typeof applyCount = (data, orders, user, id, input) =>
+  track(applyCount(data, orders, user, id, input), { type: "stock.count", id, input });

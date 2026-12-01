@@ -1346,4 +1346,46 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
     });
     expect(row.revision).toBe(revision);
   });
+  it('cuadra un conteo físico y conserva el saldo después de una entrega y devolución', async () => {
+    const id = randomUUID();
+    const order = randomUUID();
+    await command('warehouse', {
+      type: 'product.save',
+      clientId: id,
+      input: { sku: 'CONTEO-01', name: 'Filtro de conteo', description: '', unit: 'pza', location: 'Estante B' },
+      initial: { quantity: 10, unitCost: 50, occurredOn: dateToday(), supplier: '', receiptReference: '' },
+    });
+    const count: Command = { type: 'stock.count', id, input: { expected: 10, counted: 8, reason: 'Conteo de anaquel' } };
+    await command('driver', count, 403);
+    await command('warehouse', count);
+    await command('warehouse', count, 400);
+    await command('mechanic', {
+      type: 'order.create',
+      clientId: order,
+      form: {
+        ...form,
+        sourceRequestId: undefined,
+        services: form.services.map((service) => ({
+          ...service, catalogId: 'free:count-test', name: 'Cambio de filtro', category: 'Correctivo', instructions: 'Reemplazar filtro',
+          freeText: true, maintenanceType: 'corrective', materials: [{ id: 'count-material', productId: id, quantity: 2 }],
+        })),
+      },
+    });
+    for (const returned of [0, 1])
+      await command('warehouse', {
+        type: 'materials.confirm',
+        id: order,
+        totals: [{ productId: id, delivered: 2, returned }],
+        notes: '',
+      });
+    const current = await latest();
+    const product = current.catalogs.products.find((item) => item.id === id)!;
+    expect(product.location).toBe('Estante B');
+    expect(product.entries).toHaveLength(1);
+    expect(product.counts).toEqual([expect.objectContaining({
+      previous: 10, counted: 8, reason: 'Conteo de anaquel', actorId: actorIds.warehouse,
+    })]);
+    expect(availableStock(product, current.workbench.orders)).toBe(7);
+  });
+
 });

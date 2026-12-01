@@ -16,10 +16,12 @@ import {
   vehicleTypeLabel,
   type CatalogService,
   type Product,
+  type SavedOrder,
   type Vehicle,
 } from "../data";
 import {
   addStockEntry,
+  recordStockCount,
   reviewFrequency,
   saveProduct,
   saveReview,
@@ -32,6 +34,7 @@ import {
   type ReviewAspect,
   type ReviewType,
 } from "../catalogs";
+import type { AuthUser } from "../auth";
 import { Modal } from "./Modal";
 import { MaterialPicker } from "./MaterialPicker";
 import { QuantityStepper } from "./QuantityStepper";
@@ -92,6 +95,8 @@ export function CatalogManager({
   canEdit = true,
   onOpenVehicle,
   stockBalances,
+  stockOrders = [],
+  stockUser,
 }: {
   section: CatalogSection;
   data: Catalogs;
@@ -99,11 +104,13 @@ export function CatalogManager({
   canEdit?: boolean;
   onOpenVehicle?: (vehicle: Vehicle) => void;
   stockBalances?: Record<string, number>;
+  stockOrders?: SavedOrder[];
+  stockUser?: AuthUser;
 }) {
   const [search, setSearch] = useState("");
   const [vehicleFilter, setVehicleFilter] = useState("all");
   const [editor, setEditor] = useState<{
-    kind: CatalogSection | "entry" | "history" | "preview";
+    kind: CatalogSection | "entry" | "history" | "preview" | "count";
     id?: string;
   } | null>(null);
   const matches = (value: string) =>
@@ -184,6 +191,7 @@ export function CatalogManager({
                     </small>
                     <h3>{product.name}</h3>
                     <p>{product.description || "Sin descripción adicional"}</p>
+                    <p>Ubicación: {product.location || "Sin asignar"}</p>
                     <div className="catalog-metrics">
                       <span>
                         Existencia calculada:{" "}
@@ -211,6 +219,12 @@ export function CatalogManager({
                       <Plus size={14} />
                       Registrar entrada
                     </button>
+                    {canEdit && stockUser && (
+                      <button className="text-button" onClick={() => setEditor({ kind: "count", id: product.id })}>
+                        <ClipboardList size={14} />
+                        Registrar conteo
+                      </button>
+                    )}
                     <button
                       className="text-button"
                       onClick={() =>
@@ -381,7 +395,7 @@ export function CatalogManager({
         </div>
         <p className="section-footnote">
           {section === "materials"
-            ? "Existencia = entradas menos entregas confirmadas más devoluciones. Movimientos guardados en el servidor; valoración contable avanzada pendiente."
+            ? "Existencia = entradas menos entregas confirmadas más devoluciones y diferencias de conteo. Movimientos guardados en el servidor; valoración contable avanzada pendiente."
             : section === "reviews"
               ? "Las plantillas no generan revisiones realizadas ni autorizan circulación. Las opciones Bien / Con falla son excluyentes."
               : "Altas y cambios confirmados por el servidor. Los permisos se validan antes de guardar en PostgreSQL."}
@@ -408,36 +422,21 @@ export function CatalogManager({
           />
         </Modal>
       )}
+      {editor?.kind === "count" && selectedProduct && stockUser && canEdit && (
+        <Modal title={`Conteo físico · ${selectedProduct.name}`} onClose={close}>
+          <StockCountForm
+            product={selectedProduct}
+            balance={stockBalances?.[selectedProduct.id] ?? stock(selectedProduct)}
+            orders={stockOrders}
+            user={stockUser}
+            onCommit={onCommit}
+            onDone={close}
+          />
+        </Modal>
+      )}
       {editor?.kind === "history" && selectedProduct && (
-        <Modal title={`Entradas · ${selectedProduct.name}`} onClose={close}>
-          <p className="modal-description">
-            Fechas efectivas y de captura. Se conserva el costo unitario de cada
-            entrada. Referencias de comprobante, sin archivos adjuntos.
-          </p>
-          {!selectedProduct.entries.length && (
-            <p className="no-results">
-              Aún no hay entradas registradas para este artículo.
-            </p>
-          )}
-          {[...selectedProduct.entries].reverse().map((entry) => (
-            <div className="stock-history" key={entry.id}>
-              <strong>
-                {entry.quantity} {selectedProduct.unit} ·{" "}
-                {currency(entry.unitCost)} por {selectedProduct.unit}
-              </strong>
-              <span>
-                Fecha de entrada: {entry.occurredOn} · Total:{" "}
-                {currency(entry.quantity * entry.unitCost)}
-              </span>
-              <span>
-                Proveedor: {entry.supplier || "Sin capturar"} · Comprobante:{" "}
-                {entry.receiptReference || "Sin referencia"}
-              </span>
-              <small>
-                Captura: {new Date(entry.createdAt).toLocaleString("es-MX")}
-              </small>
-            </div>
-          ))}
+        <Modal title={`Historial · ${selectedProduct.name}`} onClose={close}>
+          <StockHistory product={selectedProduct} orders={stockOrders} />
         </Modal>
       )}
       {editor?.kind === "vehicles" && (
@@ -605,6 +604,7 @@ function ProductEditor({
             sku: text(fields, "sku"),
             name: text(fields, "name"),
             description: text(fields, "description"),
+            location: text(fields, "location"),
             unit: text(fields, "unit") as Product["unit"],
             minStock:
               text(fields, "minStock") === ""
@@ -702,6 +702,10 @@ function ProductEditor({
           />
         </label>
       </div>
+      <label className="field">
+        Ubicación en almacén
+        <input name="location" defaultValue={product?.location} maxLength={120} placeholder="Ej. Pasillo 2, estante B" />
+      </label>
       {!product ? (
         <>
           <h3>Entrada inicial opcional</h3>
@@ -722,6 +726,80 @@ function ProductEditor({
       <FormActions onCancel={onDone} />
     </form>
   );
+}
+
+const formatStockQuantity = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 6 });
+
+function StockCountForm({
+  product, balance, orders, user, onCommit, onDone,
+}: {
+  product: Product;
+  balance: number;
+  orders: SavedOrder[];
+  user: AuthUser;
+  onCommit: CommitCatalogs;
+  onDone: () => void;
+}) {
+  const [expected] = useState(balance);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const message = await onCommit(
+      (data) => recordStockCount(data, orders, user, product.id, {
+        expected, counted: Number(text(fields, "counted")), reason: text(fields, "reason"),
+      }),
+      "Conteo registrado. Existencia actualizada.",
+    );
+    setError(message ?? "");
+    if (!message) onDone();
+  }
+  return (
+    <form onSubmit={submit}>
+      <p>Existencia en el sistema al abrir el conteo: <strong>{formatStockQuantity.format(expected)} {product.unit}</strong>.</p>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <label className="field">
+        Existencia física ({product.unit})
+        <input type="number" name="counted" required min="0" max="1000000000" step={product.unit === "pza" ? "1" : "0.001"} />
+      </label>
+      <label className="field">
+        Motivo del conteo
+        <textarea name="reason" required maxLength={500} rows={3} />
+      </label>
+      <FormActions onCancel={onDone} label="Confirmar conteo" />
+    </form>
+  );
+}
+
+function StockHistory({ product, orders }: { product: Product; orders: SavedOrder[] }) {
+  const quantity = (value: number) => `${formatStockQuantity.format(value)} ${product.unit}`;
+  const rows = [
+    ...product.entries.map((entry) => ({
+      id: entry.id, at: entry.createdAt, title: `Entrada · ${quantity(entry.quantity)}`,
+      detail: `${entry.occurredOn} · ${entry.supplier || "Sin proveedor"} · ${entry.receiptReference || "Sin comprobante"} · ${currency(entry.unitCost)} por ${product.unit}`,
+      actor: "",
+    })),
+    ...(product.counts ?? []).map((count) => ({
+      id: count.id, at: count.recordedAt,
+      title: `Conteo físico · ${quantity(count.previous)} → ${quantity(count.counted)}`,
+      detail: count.reason, actor: count.actorName,
+    })),
+    ...orders.flatMap((order) => (order.materialConfirmations ?? []).flatMap((event) =>
+      event.lines.filter((line) => line.productId === product.id).map((line) => ({
+        id: event.id, at: event.at, title: `Surtido · ${order.number}`,
+        detail: `Entregadas: ${quantity(line.delivered)} · Devueltas: ${quantity(line.returned)}${event.notes ? ` · ${event.notes}` : ""}`,
+        actor: event.actorName,
+      })),
+    )),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  if (!rows.length) return <p>Aún no hay movimientos para este artículo.</p>;
+  return rows.map((row) => (
+    <div className="stock-history" key={row.id}>
+      <strong>{row.title}</strong>
+      <span>{row.detail}</span>
+      <small>{new Date(row.at).toLocaleString("es-MX")}{row.actor && ` · ${row.actor}`}</small>
+    </div>
+  ));
 }
 
 function EntryEditor({

@@ -32,6 +32,7 @@ docs/
 - Catálogos de unidades, artículos, servicios/materiales y plantillas de revisión. Solo admin modifica unidades, tipos de revisión y correcciones extraordinarias de CAF.
 - Solicitud del chofer → revisión del mecánico → orden vinculada o rechazo con motivo.
 - Ejecución, pausas y cierre sin liberación adicional. Responsable único de taller/proveedor, alta contextual, fecha estimada, servicios de catálogo preventivos/correctivos y correctivos libres. Para finalizar se requiere entrega neta positiva de cada material/pieza requerida; sin materiales no requiere entrega. Almacén registra recepción/entrega/devolución de piezas por pedido, sin convertirlas en stock.
+- Almacén y administración pueden asignar una ubicación por artículo y registrar un conteo físico con motivo. El historial reúne entradas, entregas, devoluciones y conteos; si el saldo cambió desde que se abrió el conteo, se exige revisarlo antes de guardar.
 - El surtido por orden muestra cantidades estimadas, entregadas, devueltas y pendientes. Las piezas por pedido también muestran el pendiente de recepción. Al finalizar con entregas netas positivas pero por debajo de lo estimado, taller debe registrar el motivo del surtido parcial.
 - Entradas con costo histórico, entregas/devoluciones y existencias transaccionales. Piezas enteras y litros en pasos de 0.5 para cantidades previstas.
 - CAF cada 15,000 km, revisión general cada 30 días y emergencia cada 90 días. El vencimiento avisa, no bloquea. Se conservan plantillas históricas capturadas.
