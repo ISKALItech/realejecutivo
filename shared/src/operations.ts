@@ -50,6 +50,11 @@ import {
   type TripAnswer,
 } from "./trip-reviews";
 
+import {
+  submitTripSettlement,
+  type TripSettlementInput,
+} from "./trip-settlement";
+
 export type OperationsState = {
   catalogs: Catalogs;
   workbench: Workbench;
@@ -84,7 +89,11 @@ export type Command =
       id?: string;
       clientId: string;
     }
-  | { type: "stock.count"; id: string; input: Parameters<typeof recordStockCount>[4] }
+  | {
+      type: "stock.count";
+      id: string;
+      input: Parameters<typeof recordStockCount>[4];
+    }
   | {
       type: "stock.add";
       id: string;
@@ -157,9 +166,11 @@ export type Command =
       answers: Record<string, TripAnswer>;
       notes: string;
       templateId?: string;
+      odometer?: number;
       articleCounts?: Record<string, number>;
       faultActions?: Record<string, "report" | "request" | "damage">;
     }
+  | { type: "trip.settle"; id: string; input: TripSettlementInput }
   | { type: "trip.close"; id: string; notes: string }
   | { type: "draft.save"; form: OrderForm };
 
@@ -176,7 +187,12 @@ export function emptyOperations(): OperationsState {
 export function permitted(user: AuthUser, type: Command["type"]): boolean {
   if (user.role === "ADMIN") return true;
   if (user.role === "DRIVER")
-    return ["request.create", "trip.start", "trip.submit"].includes(type);
+    return [
+      "request.create",
+      "trip.start",
+      "trip.submit",
+      "trip.settle",
+    ].includes(type);
   if (user.role === "WAREHOUSE_CLERK")
     return [
       "product.save",
@@ -329,7 +345,13 @@ export function applyCommand(
       identify(next.catalogs.products, command.id, command.clientId);
       break;
     case "stock.count":
-      next.catalogs = recordStockCount(c, next.workbench.orders, user, command.id, command.input);
+      next.catalogs = recordStockCount(
+        c,
+        next.workbench.orders,
+        user,
+        command.id,
+        command.input,
+      );
       break;
     case "stock.add":
       next.catalogs = addStockEntry(c, command.id, command.input);
@@ -585,6 +607,9 @@ export function applyCommand(
         command.answers,
         command.notes,
         c.reviews.find((r) => r.id === command.templateId),
+        undefined,
+        undefined,
+        command.odometer,
       );
       {
         const trip = next.trips.find((v) => v.id === command.id)!;
@@ -667,6 +692,14 @@ export function applyCommand(
           // El aspecto fallido ya es un reporte persistente en vehicleIncidents; no duplicarlo.
         }
       }
+      break;
+    case "trip.settle":
+      next.trips = submitTripSettlement(
+        next.trips,
+        user,
+        command.id,
+        command.input,
+      );
       break;
     case "trip.close":
       next.trips = closeTripCase(next.trips, user, command.id, command.notes);

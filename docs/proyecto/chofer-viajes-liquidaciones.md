@@ -1,0 +1,10 @@
+# Chofer: viajes y liquidaciones
+Base de trabajo: `feat/datos-capacitacion-render` (`f8436c7`). No es un despliegue.
+
+- El perfil Chofer entra a Mis viajes: unidad, destino, fechas y folio de servicio opcional. Conserva el acceso a solicitudes de servicio.
+- Pre trip y Post trip siguen bajo el mismo caso y conservan las plantillas y reglas anteriores. Las nuevas capturas piden odómetro; los registros anteriores son compatibles. El cierre técnico sigue separado de la liquidación y la autorización de circulación.
+- El titular de un viaje puede enviar una liquidación al terminar ambas revisiones, incluso si ya se cerró la revisión técnica. No pueden enviarla otros choferes. Puede haber uno o dos operadores en una liquidación; el segundo se registra por nombre y no recibe acceso con su propia cuenta en esta versión. Administración consulta el resultado en el detalle; Taller no recibe importes de liquidación.
+- El porcentaje se captura por operador y viaje. Comisión = importe del viaje × porcentaje. El sobrante de viáticos se calcula por operador: anticipo menos los gastos y efectivo marcados contra su anticipo. El sobrante positivo se resta de su comisión. Faltantes de viáticos o netos negativos se concilian por separado. No se ejecuta ningún pago.
+- Ejemplos: $16,000 × 16% = $2,560; anticipo $1,500 menos $900 deja $600; neto $1,960. Para dos operadores al 10% de $16,000, cada comisión base es $1,600 antes de sus ajustes. Los cargos a crédito no consumen viáticos.
+- Combustible: estación, odómetro, litros, importe, forma de pago y tanque lleno/parcial por cada carga. El indicador de importe comprado/km no debe etiquetarse como consumo real. Para rendimiento real falta agregar la conciliación entre dos llenados completos y las cargas intermedias.
+- Pendiente de validar con Operación: reparto cuando hay un anticipo compartido (no se divide automáticamente), conciliación de reembolsos, edición/validación contable de importes, evidencias y ensayo móvil conectado a PostgreSQL. Por ahora el titular captura importes y tasas para validación manual.

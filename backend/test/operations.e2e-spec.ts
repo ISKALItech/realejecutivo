@@ -1388,4 +1388,72 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
     expect(availableStock(product, current.workbench.orders)).toBe(7);
   });
 
+  it('conserva evidencia JPEG en PostgreSQL y solo roles autorizados aprueban el Post', async () => {
+    await latest();
+    const busId = randomUUID();
+    const id = randomUUID();
+    await command('admin', {
+      type: 'vehicle.save', clientId: busId,
+      input: {
+        fleetNumber: 'DEMO-FOTOS-01', type: 'bus', brand: 'Prueba', model: 'Modelo',
+        plate: '', vin: '1HGCM82633A004355', year: 2025, odometer: 1000, note: '',
+      },
+    });
+    const { state } = await command('driver', {
+      type: 'trip.start', clientId: id,
+      input: { busId, departureDate: dateToday(), returnDate: dateToday(),
+        detail: { destination: 'Ruta ficticia', folio: 'DEMO-001' } },
+    });
+    const required = ['re-physical-body', 're-physical-interior', 're-physical-wheels',
+      're-mechanical-dashboard', 're-mechanical-lights', 're-mechanical-controls', 're-mechanical-leaks'];
+    const additional = state.catalogs.reviews.find(review => review.id === 'trip')?.aspects.map(a => a.id) ?? [];
+    const checks = Object.fromEntries([...required, ...additional].map(key => [key, 'good' as const]));
+    await command('driver', {
+      type: 'trip.submit', id, stage: 'pre', templateId: 'trip', notes: 'Golpe previo en costado',
+      odometer: 1000, answers: { ...checks, 're-physical-body': 'fault' },
+      faultActions: { 're-physical-body': 'damage' },
+    });
+    const approval: Command = { type: 'trip.close', id, notes: 'Foto y lista verificadas' };
+    await command('mechanic', approval, 400);
+    await command('driver', {
+      type: 'trip.submit', id, stage: 'post', answers: checks, notes: '', odometer: 1685,
+    });
+    const sourceId = `trip:${id}:pre:re-physical-body`;
+    // Foto JPEG sintética de 16x16, sin datos personales.
+    const base64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDraKKK/KD7Q//Z';
+    const upload = () => api().post('/api/operations/damage-photos').set('Origin', origin);
+    await upload().set('Cookie', cookies.other).send({ tripId: id, sourceId, base64 }).expect(404);
+    const photo = await upload().set('Cookie', cookies.driver)
+      .send({ tripId: id, sourceId, base64 }).expect(201);
+    const photoId = String(photo.body.id);
+    const saved = await prisma.tripDamagePhoto.findUniqueOrThrow({ where: { id: photoId } });
+    expect(saved).toMatchObject({ unitId: busId, tripId: id, sourceId, stage: 'Pre trip', driverId: actorIds.driver, uploadedById: actorIds.driver });
+    expect(Buffer.from(saved.content).toString('base64')).toBe(base64);
+    const gallery = await api().get('/api/operations/damage-photos').query({ tripId: id })
+      .set('Cookie', cookies.driver).expect(200);
+    expect(gallery.body.photos).toEqual([expect.objectContaining({ id: photoId, sourceId })]);
+    expect(gallery.body.photos[0]).not.toHaveProperty('driverName');
+    expect(gallery.body.photos[0]).not.toHaveProperty('content');
+    const photoUrl = `/api/operations/damage-photos/${photoId}`;
+    await api().get(photoUrl).query({ tripId: id }).expect(401);
+    await api().get(photoUrl).query({ tripId: id }).set('Cookie', cookies.other).expect(404);
+    await api().get(photoUrl).query({ unitId: vehicleId }).set('Cookie', cookies.admin).expect(404);
+    const downloaded = await api().get(photoUrl).query({ tripId: id }).set('Cookie', cookies.driver)
+      .expect('Content-Type', /image\/jpeg/).expect('Cache-Control', 'private, no-store').expect(200);
+    expect(Buffer.from(downloaded.body as Buffer).toString('base64')).toBe(base64);
+    const staffGallery = await api().get('/api/operations/damage-photos').query({ unitId: busId, driver: 'prueba driver' })
+      .set('Cookie', cookies.admin).expect(200);
+    expect(staffGallery.body.photos).toEqual([expect.objectContaining({ id: photoId, driverName: 'Prueba driver' })]);
+    await command('driver', approval, 403);
+    await command('mechanic', approval);
+    const reloaded = await latest('driver');
+    expect(reloaded.trips.find(t => t.id === id)).toMatchObject({
+      closedBy: { id: actorIds.mechanic },
+      closingNotes: 'Foto y lista verificadas',
+      post: { odometer: 1685 },
+    });
+    await upload().set('Cookie', cookies.driver).send({ tripId: id, sourceId, base64 }).expect(403);
+    await api().get(photoUrl).query({ tripId: id }).set('Cookie', cookies.driver).expect(200);
+  });
+
 });

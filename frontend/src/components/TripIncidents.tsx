@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { IncidentSummary } from "../../../shared/src/unit-records";
+import { DamagePhotos } from "./DamagePhotos";
 import { Modal } from "./Modal";
 
-export function TripIncidents({ tripId }: { tripId: string }) {
+export function TripIncidents({
+  tripId,
+  photos = false,
+  canAddPhotos = false,
+}: {
+  tripId: string;
+  photos?: boolean;
+  canAddPhotos?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [resolved, setResolved] = useState(false);
   const [incidents, setIncidents] = useState<IncidentSummary[] | null>(null);
@@ -99,6 +108,17 @@ export function TripIncidents({ tripId }: { tripId: string }) {
                       {item.origin} · {item.date} ·{" "}
                       {item.resolved ? "Resuelta" : "Pendiente"}
                     </p>
+                    {photos &&
+                      (item.id.startsWith("damage:") ||
+                        (item.id.startsWith("trip:") &&
+                          item.title.startsWith("Golpe · "))) && (
+                        <DamagePhotos
+                          key={item.id}
+                          tripId={tripId}
+                          sourceId={item.id}
+                          writable={canAddPhotos}
+                        />
+                      )}
                   </section>
                 )}
                 <small>

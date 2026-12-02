@@ -22,6 +22,7 @@ export const submitTripInspection: typeof d.submitTripInspection = (
   template,
   articleCounts,
   faultActions,
+  odometer,
 ) =>
   track(
     d.submitTripInspection(
@@ -34,6 +35,7 @@ export const submitTripInspection: typeof d.submitTripInspection = (
       template,
       articleCounts,
       faultActions,
+      odometer,
     ),
     {
       type: "trip.submit",
@@ -44,6 +46,7 @@ export const submitTripInspection: typeof d.submitTripInspection = (
       templateId: template?.id,
       articleCounts,
       faultActions,
+      odometer,
     },
   );
 export const closeTripCase: typeof d.closeTripCase = (cases, user, id, notes) =>
@@ -52,3 +55,7 @@ export const closeTripCase: typeof d.closeTripCase = (cases, user, id, notes) =>
     id,
     notes,
   });
+
+import { submitTripSettlement as settle } from "../../shared/src/trip-settlement";
+export const submitTripSettlement: typeof settle = (cases, user, id, input) =>
+  track(settle(cases, user, id, input), { type: "trip.settle", id, input });

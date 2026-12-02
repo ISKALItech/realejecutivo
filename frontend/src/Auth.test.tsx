@@ -69,7 +69,7 @@ afterEach(() => {
 
 test.each([
   ["mechanic", "Solicitudes de servicio"],
-  ["driver", "Solicitar un servicio"],
+  ["driver", "Mis viajes"],
   ["warehouse", "Artículos de almacén"],
   ["admin", "Solicitudes de servicio"],
 ])(

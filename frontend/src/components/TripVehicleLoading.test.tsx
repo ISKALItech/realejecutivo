@@ -81,9 +81,7 @@ test("abrir un caso carga ambas categorías y crea el viaje de una Sprinter con 
   };
   server.catalogs.vehicles = [bus, truck];
   server.revision = 3;
-  await user.click(
-    screen.getByRole("button", { name: "Iniciar caso de revisión" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Iniciar viaje" }));
   const select = await screen.findByRole("combobox", {
     name: /Unidad del viaje/,
   });
@@ -101,11 +99,14 @@ test("abrir un caso carga ambas categorías y crea el viaje de una Sprinter con 
   fireEvent.change(screen.getByLabelText(/Fecha de regreso/), {
     target: { value: "2026-11-02" },
   });
-  await user.click(screen.getByRole("button", { name: /^Iniciar caso$/ }));
+  const dialog = within(screen.getByRole("dialog", { name: "Iniciar viaje" }));
+  await user.type(dialog.getByLabelText(/Destino/), "Mexicali");
+  await user.click(dialog.getByRole("button", { name: /^Iniciar viaje$/ }));
   expect(server.trips[0]).toMatchObject({
     busId: truck.id,
     fleetNumber: truck.fleetNumber,
     driverId: testUsers.driver.id,
+    detail: { destination: "Mexicali", folio: "" },
   });
   expect(
     await screen.findByRole("button", { name: /Realizar pre trip/ }),
@@ -123,9 +124,7 @@ test("fallo de carga muestra error, no ofrece opciones obsoletas y reintenta sin
       templates={initial.catalogs.reviews}
     />,
   );
-  await user.click(
-    screen.getByRole("button", { name: "Iniciar caso de revisión" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Iniciar viaje" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "No se pudo conectar",
   );
@@ -162,13 +161,16 @@ test("catálogo vacío muestra una explicación en lugar de una lista engañosa"
       templates={server.catalogs.reviews}
     />,
   );
-  await user.click(
-    screen.getByRole("button", { name: "Iniciar caso de revisión" }),
-  );
+  await user.click(screen.getByRole("button", { name: "Iniciar viaje" }));
   expect(
     await screen.findByText(
       /No hay unidades registradas para iniciar un viaje/,
     ),
   ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /^Iniciar caso$/ })).toBeDisabled();
+  expect(
+    within(screen.getByRole("dialog", { name: "Iniciar viaje" })).getByRole(
+      "button",
+      { name: /^Iniciar viaje$/ },
+    ),
+  ).toBeDisabled();
 });

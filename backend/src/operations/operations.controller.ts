@@ -6,6 +6,8 @@ import {
   Header,
   Param,
   Post,
+  Query,
+  StreamableFile,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -40,6 +42,47 @@ export class OperationsController {
   @Header('Cache-Control', 'no-store')
   incidents(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.operations.tripIncidents(request.auth.user, id);
+  }
+  @Get('damage-photos')
+  @Header('Cache-Control', 'private, no-store')
+  photos(
+    @Req() request: AuthenticatedRequest,
+    @Query('tripId') tripId?: string,
+    @Query('unitId') unitId?: string,
+    @Query('sourceId') sourceId?: string,
+    @Query('cursor') cursor?: string,
+    @Query('driver') driver?: string,
+  ) {
+    return this.operations.listPhotos(request.auth.user, {
+      tripId,
+      unitId,
+      sourceId,
+      cursor,
+      driver,
+    });
+  }
+  @Get('damage-photos/:id')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cross-Origin-Resource-Policy', 'same-origin')
+  @Header('Content-Security-Policy', "default-src 'none'; sandbox")
+  async photo(
+    @Req() request: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query('tripId') tripId?: string,
+    @Query('unitId') unitId?: string,
+  ) {
+    const photo = await this.operations.getPhoto(request.auth.user, id, {
+      tripId,
+      unitId,
+    });
+    return new StreamableFile(photo.content, { type: 'image/jpeg' });
+  }
+  @Post('damage-photos')
+  @Header('Cache-Control', 'private, no-store')
+  addPhoto(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
+    this.origin(request);
+    return this.operations.addPhoto(request.auth.user, body);
   }
   @Post('commands')
   @Header('Cache-Control', 'no-store')

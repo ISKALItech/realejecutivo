@@ -126,12 +126,19 @@ export default function Workbench({
     | "orders"
     | "requests"
     | "trip-reviews"
+    | "trip-settlements"
     | "new-service"
     | "vehicle-history"
     | "suppliers"
     | "employees"
     | CatalogSection
-  >(user.role === "WAREHOUSE_CLERK" ? "materials" : "requests");
+  >(
+    user.role === "WAREHOUSE_CLERK"
+      ? "materials"
+      : user.role === "DRIVER" && remoteEnabled()
+        ? "trip-reviews"
+        : "requests",
+  );
   const role =
     user.role === "DRIVER"
       ? "driver"
@@ -282,7 +289,7 @@ export default function Workbench({
   }, [errors]);
 
   useEffect(() => {
-    document.title = `${directoryTitle || (view === "vehicle-history" ? "Historial de unidad" : view === "trip-reviews" ? "Revisiones" : view === "new-service" ? "Nuevo tipo de servicio" : catalogSection ? catalogPages[catalogSection].title : view === "requests" ? "Solicitudes de servicio" : view === "create" ? "Nueva orden" : "Órdenes de trabajo")} · Real Ejecutivo`;
+    document.title = `${directoryTitle || (view === "vehicle-history" ? "Historial de unidad" : view === "trip-settlements" ? "Liquidaciones" : view === "trip-reviews" ? (role === "driver" && remoteEnabled() ? "Mis viajes" : "Revisiones") : view === "new-service" ? "Nuevo tipo de servicio" : catalogSection ? catalogPages[catalogSection].title : view === "requests" ? "Solicitudes de servicio" : view === "create" ? "Nueva orden" : "Órdenes de trabajo")} · Real Ejecutivo`;
   }, [view, directoryTitle]);
 
   function update<K extends keyof OrderForm>(field: K, value: OrderForm[K]) {
@@ -742,7 +749,23 @@ export default function Workbench({
               }}
             >
               <CheckCheck size={18} aria-hidden="true" />
-              Revisiones
+              {role === "driver" && remoteEnabled()
+                ? "Mis viajes"
+                : "Revisiones"}
+            </button>
+          )}
+          {role === "driver" && remoteEnabled() && (
+            <button
+              className={`nav-item ${view === "trip-settlements" ? "active" : ""}`}
+              aria-current={view === "trip-settlements" ? "page" : undefined}
+              onClick={() => {
+                setView("trip-settlements");
+                setErrors([]);
+                setMessage("");
+                setMobileNav(false);
+              }}
+            >
+              <ClipboardList size={18} aria-hidden="true" /> Liquidaciones
             </button>
           )}
           {(canManageWork || role === "warehouse") && (
@@ -843,15 +866,19 @@ export default function Workbench({
               {directoryTitle ||
                 (view === "vehicle-history"
                   ? "Historial de unidad"
-                  : view === "trip-reviews"
-                    ? "Revisiones"
-                    : view === "new-service"
-                      ? "Nuevo tipo de servicio"
-                      : catalogSection
-                        ? catalogPages[catalogSection].title
-                        : view === "requests"
-                          ? "Solicitudes de servicio"
-                          : "Órdenes de trabajo")}
+                  : view === "trip-settlements"
+                    ? "Liquidaciones"
+                    : view === "trip-reviews"
+                      ? role === "driver" && remoteEnabled()
+                        ? "Mis viajes"
+                        : "Revisiones"
+                      : view === "new-service"
+                        ? "Nuevo tipo de servicio"
+                        : catalogSection
+                          ? catalogPages[catalogSection].title
+                          : view === "requests"
+                            ? "Solicitudes de servicio"
+                            : "Órdenes de trabajo")}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -881,43 +908,53 @@ export default function Workbench({
           )}
           <div className="page-heading">
             <div>
-              <div className="eyebrow">GESTIÓN DEL TALLER</div>
+              <div className="eyebrow">
+                {role === "driver" && remoteEnabled()
+                  ? "OPERACIÓN DEL CHOFER"
+                  : "GESTIÓN DEL TALLER"}
+              </div>
               <h1>
                 {directoryTitle ||
                   (view === "vehicle-history"
                     ? "Historial completo de la unidad"
-                    : view === "trip-reviews"
-                      ? "Revisiones"
-                      : view === "new-service"
-                        ? "Nuevo tipo de servicio"
-                        : catalogSection
-                          ? catalogPages[catalogSection].title
-                          : view === "requests"
-                            ? role === "driver"
-                              ? "Solicitar un servicio"
-                              : "Solicitudes de servicio"
-                            : view === "create"
-                              ? "Nueva orden de mantenimiento"
-                              : "Órdenes de trabajo")}
+                    : view === "trip-settlements"
+                      ? "Liquidaciones"
+                      : view === "trip-reviews"
+                        ? role === "driver" && remoteEnabled()
+                          ? "Mis viajes"
+                          : "Revisiones"
+                        : view === "new-service"
+                          ? "Nuevo tipo de servicio"
+                          : catalogSection
+                            ? catalogPages[catalogSection].title
+                            : view === "requests"
+                              ? role === "driver"
+                                ? "Solicitar un servicio"
+                                : "Solicitudes de servicio"
+                              : view === "create"
+                                ? "Nueva orden de mantenimiento"
+                                : "Órdenes de trabajo")}
               </h1>
               <p>
                 {directoryTitle
                   ? "Directorio del taller, sin cuentas de acceso para responsables."
                   : view === "vehicle-history"
                     ? "Servicios, revisiones, golpes, incidencias y costos registrados."
-                    : view === "trip-reviews"
-                      ? "Un caso por viaje: captura pre y post trip, revisión y cierre con historial."
-                      : view === "new-service"
-                        ? "Crea el servicio que falta sin perder la orden en la que estabas trabajando."
-                        : catalogSection
-                          ? catalogPages[catalogSection].description
-                          : view === "requests"
-                            ? role === "driver"
-                              ? "Reporta lo que necesita atención. El mecánico revisará tu solicitud."
-                              : "Del reporte del chofer a una decisión clara para el taller."
-                            : view === "create"
-                              ? "Planifica el trabajo y prepara todo lo que tu equipo necesita."
-                              : "El trabajo del taller, organizado por unidad."}
+                    : view === "trip-settlements"
+                      ? "Captura y consulta tus liquidaciones por viaje."
+                      : view === "trip-reviews"
+                        ? "Un caso por viaje: captura pre y post trip, revisión y cierre con historial."
+                        : view === "new-service"
+                          ? "Crea el servicio que falta sin perder la orden en la que estabas trabajando."
+                          : catalogSection
+                            ? catalogPages[catalogSection].description
+                            : view === "requests"
+                              ? role === "driver"
+                                ? "Reporta lo que necesita atención. El mecánico revisará tu solicitud."
+                                : "Del reporte del chofer a una decisión clara para el taller."
+                              : view === "create"
+                                ? "Planifica el trabajo y prepara todo lo que tu equipo necesita."
+                                : "El trabajo del taller, organizado por unidad."}
               </p>
             </div>
             <span className="heading-icon" aria-hidden="true">
@@ -981,6 +1018,14 @@ export default function Workbench({
                 setFocusedOrderId(id);
                 setView("orders");
               }}
+            />
+          ) : view === "trip-settlements" && role === "driver" ? (
+            <TripReviews
+              key="settlements"
+              user={user}
+              vehicles={buses}
+              templates={catalogData.reviews}
+              onlySettlements
             />
           ) : view === "trip-reviews" && role !== "warehouse" ? (
             <>

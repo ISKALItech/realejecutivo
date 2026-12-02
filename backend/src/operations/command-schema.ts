@@ -233,15 +233,19 @@ const commandSchema = z.discriminatedUnion('type', [
       ...client,
     })
     .strict(),
-  z.object({
-    type: z.literal('stock.count'),
-    id,
-    input: z.object({
-      expected: z.number().finite(),
-      counted: amount,
-      reason: z.string().max(500),
-    }).strict(),
-  }).strict(),
+  z
+    .object({
+      type: z.literal('stock.count'),
+      id,
+      input: z
+        .object({
+          expected: z.number().finite(),
+          counted: amount,
+          reason: z.string().max(500),
+        })
+        .strict(),
+    })
+    .strict(),
   z.object({ type: z.literal('stock.add'), id, input: entry }).strict(),
   z
     .object({
@@ -391,6 +395,13 @@ const commandSchema = z.discriminatedUnion('type', [
           busId: id,
           departureDate: z.string().max(10),
           returnDate: z.string().max(10),
+          detail: z
+            .object({
+              destination: z.string().trim().min(1).max(120),
+              folio: z.string().max(80),
+            })
+            .strict()
+            .optional(),
         })
         .strict(),
       clientId: z.string().uuid(),
@@ -404,10 +415,67 @@ const commandSchema = z.discriminatedUnion('type', [
       answers: record,
       notes: z.string().max(2000),
       templateId: id.optional(),
+      odometer: z.number().int().min(0).max(1_000_000_000).optional(),
       articleCounts: z.record(id, integer).optional(),
       faultActions: z
         .record(id, z.enum(['report', 'request', 'damage']))
         .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('trip.settle'),
+      id,
+      input: z
+        .object({
+          startKm: z.number().int().min(0).max(1_000_000_000),
+          endKm: z.number().int().min(0).max(1_000_000_000),
+          advanceCents: z.number().int().min(0).max(100_000_000),
+          tripValueCents: z.number().int().min(1).max(100_000_000),
+          operatorRateBps: z.number().int().min(0).max(10_000),
+          secondOperator: z
+            .object({
+              name: z.string().trim().min(1).max(120),
+              rateBps: z.number().int().min(0).max(10_000),
+              advanceCents: z.number().int().min(0).max(100_000_000),
+            })
+            .strict()
+            .optional(),
+          expenses: z
+            .array(
+              z
+                .object({
+                  category: z.enum([
+                    'Casetas',
+                    'Alimentos',
+                    'Hospedaje',
+                    'Estacionamiento',
+                    'Otros',
+                  ]),
+                  cents: z.number().int().min(1).max(100_000_000),
+                  note: z.string().max(200),
+                  advanceOwner: z.enum(['primary', 'secondary']).optional(),
+                })
+                .strict(),
+            )
+            .max(30),
+          fuel: z
+            .array(
+              z
+                .object({
+                  odometer: z.number().int().min(0).max(1_000_000_000),
+                  liters: z.number().min(0.001).max(2000),
+                  cents: z.number().int().min(1).max(100_000_000),
+                  station: z.string().trim().min(1).max(120),
+                  payment: z.enum(['cash', 'credit']),
+                  fullTank: z.boolean(),
+                  advanceOwner: z.enum(['primary', 'secondary']).optional(),
+                })
+                .strict(),
+            )
+            .max(30),
+        })
+        .strict(),
     })
     .strict(),
   z

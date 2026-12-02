@@ -1,3 +1,5 @@
+import { DamagePhotos } from "./DamagePhotos";
+import { remoteEnabled } from "../operations-client";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { UnitEquipment } from "./UnitEquipment";
@@ -547,6 +549,9 @@ export function VehicleHistory({
             Autorizar circulación requiere decisión explícita
           </span>
         </div>
+        {remoteEnabled() && (
+          <DamagePhotos key={vehicle.id} unitId={vehicle.id} />
+        )}
         {tripLoad.error && (
           <div className="notice error" role="alert">
             {tripLoad.error}
@@ -1041,6 +1046,16 @@ export function VehicleHistory({
               ? `Reparada: ${incident.resolution.notes}`
               : "Pendiente de reparación"}
           </p>
+          {remoteEnabled() &&
+            (incident.sourceId.startsWith("damage:") ||
+              (incident.sourceId.startsWith("trip:") &&
+                incident.title.startsWith("Golpe · "))) && (
+              <DamagePhotos
+                unitId={vehicle.id}
+                sourceId={incident.sourceId}
+                writable
+              />
+            )}
         </Modal>
       )}
       {dialog === "caf" && (

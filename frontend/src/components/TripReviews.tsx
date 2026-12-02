@@ -19,13 +19,22 @@ import {
   persistTripCases,
   startTripCase,
   submitTripInspection,
+  submitTripSettlement,
   tripStatus,
   type TripAnswer,
   type TripCase,
 } from "../trip-reviews";
+import {
+  TripSettlementForm,
+  TripSettlementSummary,
+} from "./TripSettlementForm";
+import {
+  checkInGroups,
+  inspectionTemplate,
+} from "../../../shared/src/trip-check-in";
+import { remoteEnabled, startOperations } from "../operations-client";
 import { Modal } from "./Modal";
 import { TripIncidents } from "./TripIncidents";
-import { remoteEnabled, startOperations } from "../operations-client";
 import { loadWorkbench } from "../requests";
 import { workshop } from "../../../shared/src/workshop";
 
@@ -33,11 +42,15 @@ export function TripReviews({
   user,
   vehicles,
   templates,
+  onlySettlements = false,
 }: {
   user: AuthUser;
   vehicles: Vehicle[];
   templates: ReviewType[];
+  onlySettlements?: boolean;
 }) {
+  const driverPortal = user.role === "DRIVER" && remoteEnabled();
+  const canSeeSettlement = user.role === "DRIVER" || user.role === "ADMIN";
   const [initial] = useState(() => {
     try {
       return { cases: loadTripCases(), error: "" };
@@ -58,7 +71,7 @@ export function TripReviews({
     canCloseTrip(user) ? "pending" : "open",
   );
   const [dialog, setDialog] = useState<{
-    kind: "start" | "pre" | "post" | "detail";
+    kind: "start" | "pre" | "post" | "detail" | "settle";
     id?: string;
   } | null>(null);
   const [dialogError, setDialogError] = useState("");
@@ -108,14 +121,15 @@ export function TripReviews({
   const own = cases.filter(
     (item) => canCloseTrip(user) || item.driverId === user.id,
   );
-  const visible = own.filter(
-    (item) =>
-      filter === "all" ||
-      (filter === "closed"
-        ? Boolean(item.closedAt)
-        : filter === "pending"
-          ? !item.closedAt && Boolean(item.pre && item.post)
-          : !item.closedAt && !(item.pre && item.post)),
+  const visible = own.filter((item) =>
+    onlySettlements
+      ? Boolean(item.pre && item.post)
+      : filter === "all" ||
+        (filter === "closed"
+          ? Boolean(item.closedAt)
+          : filter === "pending"
+            ? !item.closedAt && Boolean(item.pre && item.post)
+            : !item.closedAt && !(item.pre && item.post)),
   );
   function open(kind: NonNullable<typeof dialog>["kind"], id?: string) {
     if (kind === "start") {
@@ -159,10 +173,20 @@ export function TripReviews({
               busId: String(fields.get("busId") ?? ""),
               departureDate: String(fields.get("departureDate") ?? ""),
               returnDate: String(fields.get("returnDate") ?? ""),
+              ...(driverPortal
+                ? {
+                    detail: {
+                      destination: String(fields.get("destination") ?? ""),
+                      folio: String(fields.get("folio") ?? ""),
+                    },
+                  }
+                : {}),
             },
             tripVehicles,
           ),
-        "Caso iniciado. Completa pre y post trip para enviarlo a revisión.",
+        driverPortal
+          ? "Viaje iniciado. Continúa con Pre trip."
+          : "Caso iniciado. Completa pre y post trip para enviarlo a revisión.",
       )
     )
       setFilter("open");
@@ -184,51 +208,64 @@ export function TripReviews({
         <div className="section-heading">
           <div>
             <h2>
-              Casos de revisión de viaje{" "}
+              {onlySettlements
+                ? "Mis liquidaciones"
+                : driverPortal
+                  ? "Mis viajes"
+                  : "Casos de revisión de viaje"}{" "}
               <span className="count-pill">{own.length}</span>
             </h2>
             <p>
-              Pre trip + post trip → revisión del mecánico o admin → Cierre de
-              caso.
+              {onlySettlements
+                ? "Envíos y pendientes por viaje."
+                : driverPortal
+                  ? "Iniciar viaje → Pre trip → Post trip → Liquidación."
+                  : "Pre trip + post trip → revisión del mecánico o admin → Cierre de caso."}
             </p>
           </div>
-          {user.role === "DRIVER" && (
+          {user.role === "DRIVER" && !onlySettlements && (
             <button className="button primary" onClick={() => open("start")}>
               <Plus size={16} />
-              Iniciar caso de revisión
+              {driverPortal ? "Iniciar viaje" : "Iniciar caso de revisión"}
             </button>
           )}
         </div>
-        <div
-          className="request-filters"
-          role="group"
-          aria-label="Filtrar casos de revisión"
-        >
-          {(
-            [
-              ["open", "En captura"],
-              ["pending", "Pendientes de revisión"],
-              ["closed", "Cierre de caso"],
-              ["all", "Todos"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              type="button"
-              key={value}
-              aria-pressed={filter === value}
-              className={filter === value ? "selected" : ""}
-              onClick={() => setFilter(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {!onlySettlements && (
+          <div
+            className="request-filters"
+            role="group"
+            aria-label="Filtrar casos de revisión"
+          >
+            {(
+              [
+                ["open", "En captura"],
+                ["pending", "Pendientes de revisión"],
+                ["closed", "Cierre de caso"],
+                ["all", "Todos"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={filter === value}
+                className={filter === value ? "selected" : ""}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {!visible.length ? (
           <div className="empty-state">
             <span className="empty-state-icon" aria-hidden="true">
               <ClipboardCheck size={32} />
             </span>
-            <h3>Sin casos en este estado</h3>
+            <h3>
+              {onlySettlements
+                ? "Sin viajes con Post trip registrado"
+                : "Sin casos en este estado"}
+            </h3>
             <p>
               {canCloseTrip(user)
                 ? "Los casos llegan a pendientes cuando el chofer termina ambas revisiones."
@@ -248,7 +285,8 @@ export function TripReviews({
                   <small>{item.number}</small>
                 </div>
                 <h3>
-                  <BusFront size={16} /> {item.fleetNumber} · {item.driverName}
+                  <BusFront size={16} /> {item.fleetNumber} ·{" "}
+                  {item.detail?.destination || item.driverName}
                 </h3>
                 <div className="request-meta">
                   <span>
@@ -256,6 +294,9 @@ export function TripReviews({
                     Ida: {item.departureDate}
                   </span>
                   <span>Regreso: {item.returnDate}</span>
+                  {item.detail?.folio && (
+                    <span>Servicio: {item.detail.folio}</span>
+                  )}
                 </div>
                 <div className="trip-stage-summary">
                   <span className={item.pre ? "complete" : ""}>
@@ -265,6 +306,13 @@ export function TripReviews({
                     Post trip {item.post ? "· Realizada" : "· Pendiente"}
                   </span>
                 </div>
+                {canSeeSettlement && item.post && (
+                  <p className="modal-description">
+                    {item.settlement
+                      ? "Liquidación enviada"
+                      : "Liquidación pendiente"}
+                  </p>
+                )}
                 <div className="request-item-bottom">
                   <button
                     className="text-button"
@@ -273,6 +321,19 @@ export function TripReviews({
                     <Eye size={15} />
                     Ver caso
                   </button>
+                  {driverPortal &&
+                    item.driverId === user.id &&
+                    item.pre &&
+                    item.post &&
+                    !item.settlement && (
+                      <button
+                        type="button"
+                        className="button primary"
+                        onClick={() => open("settle", item.id)}
+                      >
+                        Capturar liquidación
+                      </button>
+                    )}
                   {!item.closedAt &&
                     user.role === "DRIVER" &&
                     item.driverId === user.id &&
@@ -293,7 +354,10 @@ export function TripReviews({
                         className="button primary"
                         onClick={() => open("detail", item.id)}
                       >
-                        Revisar y cerrar <ArrowRight size={15} />
+                        {item.checkInV1
+                          ? "Revisar Post trip"
+                          : "Revisar y cerrar"}{" "}
+                        <ArrowRight size={15} />
                       </button>
                     )}
                 </div>
@@ -315,7 +379,10 @@ export function TripReviews({
         </div>
       </div>
       {dialog?.kind === "start" && (
-        <Modal title="Iniciar caso de revisión" onClose={() => setDialog(null)}>
+        <Modal
+          title={driverPortal ? "Iniciar viaje" : "Iniciar caso de revisión"}
+          onClose={() => setDialog(null)}
+        >
           <form onSubmit={start}>
             <p className="modal-description">
               El mismo chofer completa pre y post trip. Solo un caso abierto por
@@ -387,6 +454,17 @@ export function TripReviews({
                 <input type="date" name="returnDate" required />
               </label>
             </div>
+            {driverPortal && (
+              <div className="field-grid">
+                <label className="field">
+                  Destino *<input name="destination" maxLength={120} required />
+                </label>
+                <label className="field">
+                  Folio de servicio / contrato
+                  <input name="folio" maxLength={80} />
+                </label>
+              </div>
+            )}
             <div className="modal-actions">
               <button
                 type="button"
@@ -402,7 +480,7 @@ export function TripReviews({
                   loadingVehicles || Boolean(vehicleError) || !buses.length
                 }
               >
-                Iniciar caso
+                {driverPortal ? "Iniciar viaje" : "Iniciar caso"}
               </button>
             </div>
           </form>
@@ -424,6 +502,7 @@ export function TripReviews({
               template,
               articleCounts,
               faultActions,
+              odometer,
             ) => {
               const saved = await commit(
                 (latest) =>
@@ -437,13 +516,40 @@ export function TripReviews({
                     template,
                     articleCounts,
                     faultActions,
+                    odometer,
                   ),
                 dialog.kind === "post"
-                  ? "Ambas revisiones están completas. Caso pendiente de revisión por mecánico o admin."
+                  ? driverPortal
+                    ? "Post trip registrado. Taller o Administración debe aprobarlo; puedes capturar la liquidación."
+                    : "Ambas revisiones están completas. Caso pendiente de revisión por mecánico o admin."
                   : "Pre trip enviada. El caso sigue en captura hasta realizar post trip.",
               );
               if (saved && dialog.kind === "post") setFilter("pending");
+              if (
+                saved &&
+                selected.checkInV1 &&
+                Object.values(faultActions ?? {}).includes("damage")
+              )
+                open("detail", selected.id);
             }}
+          />
+        </Modal>
+      )}
+      {selected && dialog?.kind === "settle" && driverPortal && (
+        <Modal
+          title={`Liquidación · ${selected.number}`}
+          onClose={() => setDialog(null)}
+        >
+          <TripSettlementForm
+            item={selected}
+            error={dialogError}
+            onSubmit={(input) =>
+              commit(
+                (latest) =>
+                  submitTripSettlement(latest, user, selected.id, input),
+                "Liquidación enviada. Pendiente de validación administrativa.",
+              )
+            }
           />
         </Modal>
       )}
@@ -456,8 +562,23 @@ export function TripReviews({
             {selected.fleetNumber} · {selected.driverName}
             <br />
             Ida {selected.departureDate} · Regreso {selected.returnDate}
+            {selected.detail && (
+              <>
+                <br />
+                Destino: {selected.detail.destination}
+                {selected.detail.folio &&
+                  ` · Servicio: ${selected.detail.folio}`}
+              </>
+            )}
           </p>
           <span className="badge neutral">{tripStatus(selected)}</span>
+          {remoteEnabled() && (
+            <TripIncidents
+              tripId={selected.id}
+              photos
+              canAddPhotos={canCloseTrip(user) || !selected.closedAt}
+            />
+          )}
           {selected.template && (
             <p className="modal-description">
               Formato: {selected.template.name} · Versión{" "}
@@ -469,6 +590,9 @@ export function TripReviews({
               <h3>{stage === "pre" ? "Pre trip" : "Post trip"}</h3>
               {selected[stage] ? (
                 <>
+                  {selected[stage].odometer !== undefined && (
+                    <p>Odómetro: {selected[stage].odometer} km</p>
+                  )}
                   <small>
                     {new Date(selected[stage].submittedAt).toLocaleString(
                       "es-MX",
@@ -506,11 +630,14 @@ export function TripReviews({
               {dialogError}
             </div>
           )}
+          {canSeeSettlement && <TripSettlementSummary item={selected} />}
           {selected.closedAt ? (
             <div className="modal-note">
               <Check size={17} />
               <div>
-                <strong>Cierre de caso</strong>
+                <strong>
+                  {selected.checkInV1 ? "Post trip aprobado" : "Cierre de caso"}
+                </strong>
                 <p>
                   Tipo de revisión: {selected.template?.name ?? "Pre/Post trip"}
                 </p>
@@ -535,20 +662,24 @@ export function TripReviews({
                         selected.id,
                         String(fields.get("closingNotes") ?? ""),
                       ),
-                    "Cierre de caso registrado. Se conserva todo el historial pre y post trip.",
+                    selected.checkInV1
+                      ? "Post trip aprobado. No cambia la autorización de circulación."
+                      : "Cierre de caso registrado. Se conserva todo el historial pre y post trip.",
                   )
                 )
                   setFilter("closed");
               }}
             >
               <label className="field">
-                Observaciones de cierre (opcional)
+                {selected.checkInV1
+                  ? "Observaciones de aprobación (opcional)"
+                  : "Observaciones de cierre (opcional)"}
                 <textarea name="closingNotes" maxLength={2000} rows={3} />
               </label>
               <div className="modal-actions">
                 <button type="submit" className="button primary">
                   <Check size={16} />
-                  Cierre de caso
+                  {selected.checkInV1 ? "Aprobar Post trip" : "Cierre de caso"}
                 </button>
               </div>
             </form>
@@ -582,6 +713,7 @@ function TripInspectionForm({
     template?: ReviewType,
     articleCounts?: Record<string, number>,
     faultActions?: Record<string, "report" | "request" | "damage">,
+    odometer?: number,
   ) => void;
 }) {
   const available = templates.filter(
@@ -605,12 +737,20 @@ function TripInspectionForm({
   const [actions, setActions] = useState<
     Record<string, "report" | "request" | "damage">
   >({});
-  const template =
-    item.template ?? available.find((value) => value.id === templateId);
+  const template = inspectionTemplate(
+    item,
+    available.find((value) => value.id === templateId),
+  );
+  const groups = template
+    ? item.checkInV1
+      ? checkInGroups(template)
+      : [{ title: "", aspects: template.aspects }]
+    : [];
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        const km = new FormData(event.currentTarget).get("odometer");
         onSubmit(
           answers,
           notes,
@@ -619,12 +759,14 @@ function TripInspectionForm({
           Object.fromEntries(
             Object.entries(actions).filter(([id]) => answers[id] === "fault"),
           ),
+          typeof km === "string" && km.trim() ? Number(km) : undefined,
         );
       }}
     >
       <p className="modal-description">
         Marca una sola opción por aspecto. Después de enviar no se modifica esta
-        captura.
+        captura. Si notas un golpe nuevo, márcalo como Golpe. Una vez guardado
+        el reporte, abre Estado de la unidad para agregar sus fotos.
       </p>
       {error && (
         <div className="notice error" role="alert">
@@ -649,7 +791,24 @@ function TripInspectionForm({
           </select>
         </label>
       )}
-      <TripIncidents tripId={item.id} />
+      {item.detail && (
+        <label className="field">
+          Odómetro {stage === "pre" ? "inicial" : "final"} (km) *
+          <input
+            type="number"
+            name="odometer"
+            required
+            step="1"
+            max="1000000000"
+            min={stage === "post" ? (item.pre?.odometer ?? 0) : 0}
+          />
+        </label>
+      )}
+      <TripIncidents
+        tripId={item.id}
+        photos={remoteEnabled()}
+        canAddPhotos={!item.closedAt}
+      />
       {!template ? (
         <div className="notice error" role="alert">
           El mecánico o administrador debe definir primero los aspectos en
@@ -663,69 +822,76 @@ function TripInspectionForm({
             igual para pre y post trip.
           </p>
           <div className="review-answer-list">
-            {template.aspects.map((aspect) => (
-              <fieldset className="review-answer" key={aspect.id}>
-                <legend>{aspect.text}</legend>
-                <div>
-                  {(
-                    [
-                      ["good", "Bien"],
-                      ["fault", "Con falla"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <label
-                      key={value}
-                      className={answers[aspect.id] === value ? value : ""}
-                    >
-                      <input
-                        type="radio"
-                        name={`trip-answer-${aspect.id}`}
-                        checked={answers[aspect.id] === value}
-                        onChange={() =>
-                          setAnswers({ ...answers, [aspect.id]: value })
-                        }
-                      />
-                      <span className="answer-box">
-                        {answers[aspect.id] === value && <Check size={13} />}
-                      </span>
-                      {label}
-                    </label>
-                  ))}
-                </div>
-                {answers[aspect.id] === "fault" && (
-                  <label className="field">
-                    Acción para este aspecto
-                    <select
-                      value={actions[aspect.id] ?? "report"}
-                      onChange={(e) =>
-                        setActions({
-                          ...actions,
-                          [aspect.id]: e.target.value as
-                            "report" | "request" | "damage",
-                        })
-                      }
-                    >
-                      <option value="report">
-                        Reportar falla en estado de la unidad
-                      </option>
-                      <option value="damage">
-                        Reportar golpe / incidencia (daño físico)
-                      </option>
-                      <option value="request">
-                        Crear solicitud de servicio vinculada
-                      </option>
-                    </select>
-                  </label>
-                )}
-                {stage === "post" && (
-                  <small>
-                    Pre trip:{" "}
-                    {item.pre?.answers[aspect.id] === "good"
-                      ? "Bien"
-                      : "Con falla"}
-                  </small>
-                )}
-              </fieldset>
+            {groups.map((group) => (
+              <section key={group.title || "legacy"}>
+                {group.title && <h3>{group.title}</h3>}
+                {group.aspects.map((aspect) => (
+                  <fieldset className="review-answer" key={aspect.id}>
+                    <legend>{aspect.text}</legend>
+                    <div>
+                      {(
+                        [
+                          ["good", "Bien"],
+                          ["fault", "Con falla"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <label
+                          key={value}
+                          className={answers[aspect.id] === value ? value : ""}
+                        >
+                          <input
+                            type="radio"
+                            name={`trip-answer-${aspect.id}`}
+                            checked={answers[aspect.id] === value}
+                            onChange={() =>
+                              setAnswers({ ...answers, [aspect.id]: value })
+                            }
+                          />
+                          <span className="answer-box">
+                            {answers[aspect.id] === value && (
+                              <Check size={13} />
+                            )}
+                          </span>
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                    {answers[aspect.id] === "fault" && (
+                      <label className="field">
+                        Acción para este aspecto
+                        <select
+                          value={actions[aspect.id] ?? "report"}
+                          onChange={(e) =>
+                            setActions({
+                              ...actions,
+                              [aspect.id]: e.target.value as
+                                "report" | "request" | "damage",
+                            })
+                          }
+                        >
+                          <option value="report">
+                            Reportar falla en estado de la unidad
+                          </option>
+                          <option value="damage">
+                            Reportar golpe / incidencia (daño físico)
+                          </option>
+                          <option value="request">
+                            Crear solicitud de servicio vinculada
+                          </option>
+                        </select>
+                      </label>
+                    )}
+                    {stage === "post" && (
+                      <small>
+                        Pre trip:{" "}
+                        {item.pre?.answers[aspect.id] === "good"
+                          ? "Bien"
+                          : "Con falla"}
+                      </small>
+                    )}
+                  </fieldset>
+                ))}
+              </section>
             ))}
           </div>
           <label className="field trip-inspection-notes">

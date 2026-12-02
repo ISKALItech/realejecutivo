@@ -28,6 +28,28 @@ import {
 import { ZodError, z } from 'zod';
 import { PrismaService } from '../database/prisma.service';
 import { parseEnvelope } from './command-schema';
+import {
+  decodePhoto,
+  isStaff,
+  photoContextSchema,
+  photoSource,
+  photoUnit,
+  photoUploadSchema,
+} from './damage-photo';
+const photoListSchema = photoContextSchema.extend({
+  sourceId: z.string().min(1).max(400).optional(),
+  driver: z.string().trim().max(120).optional(),
+  cursor: z.string().uuid().optional(),
+});
+const photoSelect = {
+  id: true,
+  title: true,
+  sourceId: true,
+  stage: true,
+  uploadedAt: true,
+  driverName: true,
+  uploadedBy: true,
+} as const;
 
 const json = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -113,6 +135,8 @@ export class OperationsService {
       };
       state.catalogs.reviews = [];
       state.trips = [];
+    } else if (user.role === 'LEAD_MECHANIC') {
+      for (const trip of state.trips) delete trip.settlement;
     } else if (user.role === 'TECHNICIAN')
       throw new ForbiddenException('Módulo no disponible para este perfil.');
     const draft = await this.prisma.operationDraft.findUnique({
@@ -154,6 +178,111 @@ export class OperationsService {
         }),
       ),
     };
+  }
+
+  async listPhotos(user: AuthUser, raw: unknown) {
+    const context = photoListSchema.safeParse(raw);
+    if (!context.success)
+      throw new BadRequestException('Consulta de fotos inválida.');
+    const row = await this.initialize();
+    const { unitId } = photoUnit(
+      row.data as unknown as OperationsState,
+      user,
+      context.data,
+    );
+    const photos = await this.prisma.tripDamagePhoto.findMany({
+      where: {
+        unitId,
+        ...(context.data.sourceId ? { sourceId: context.data.sourceId } : {}),
+        ...(context.data.driver && isStaff(user)
+          ? {
+              driverName: {
+                contains: context.data.driver,
+                mode: 'insensitive',
+              },
+            }
+          : {}),
+      },
+      orderBy: [{ uploadedAt: 'desc' }, { id: 'desc' }],
+      select: photoSelect,
+      take: 26,
+      ...(context.data.cursor
+        ? { cursor: { id: context.data.cursor }, skip: 1 }
+        : {}),
+    });
+    return {
+      photos: photos
+        .slice(0, 25)
+        .map((photo) =>
+          isStaff(user)
+            ? photo
+            : { ...photo, driverName: undefined, uploadedBy: undefined },
+        ),
+      nextCursor: photos.length > 25 ? photos[24].id : null,
+    };
+  }
+
+  async addPhoto(user: AuthUser, raw: unknown) {
+    const parsed = photoUploadSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new BadRequestException('Datos de la foto inválidos.');
+    const content = decodePhoto(parsed.data.base64);
+    await this.initialize();
+    return this.prisma.$transaction(async (tx) => {
+      // Coordina la carga con el cierre de Post y con las demás escrituras.
+      await tx.$queryRaw`SELECT "id" FROM "OperationState" WHERE "id" = 1 FOR UPDATE`;
+      const row = await tx.operationState.findUniqueOrThrow({
+        where: { id: 1 },
+      });
+      const { unitId, trip, source, stage } = photoSource(
+        row.data as unknown as OperationsState,
+        user,
+        parsed.data,
+      );
+      const total = await tx.tripDamagePhoto.count({
+        where: { unitId, sourceId: source.sourceId },
+      });
+      if (total >= 8)
+        throw new BadRequestException('Este golpe ya tiene ocho fotos.');
+      const photo = await tx.tripDamagePhoto.create({
+        select: photoSelect,
+        data: {
+          unitId,
+          tripId: trip?.id,
+          sourceId: source.sourceId,
+          title: source.title,
+          stage,
+          driverId: trip?.driverId,
+          driverName: trip?.driverName,
+          uploadedById: user.id,
+          uploadedBy: user.name,
+          content,
+        },
+      });
+      return isStaff(user)
+        ? photo
+        : { ...photo, driverName: undefined, uploadedBy: undefined };
+    });
+  }
+
+  async getPhoto(user: AuthUser, id: string, raw: unknown) {
+    if (!z.string().uuid().safeParse(id).success)
+      throw new NotFoundException('Foto no disponible.');
+    const context = photoContextSchema.safeParse(raw);
+    if (!context.success)
+      throw new BadRequestException('Consulta de foto inválida.');
+    const row = await this.initialize();
+    const { unitId } = photoUnit(
+      row.data as unknown as OperationsState,
+      user,
+      context.data,
+    );
+    const photo = await this.prisma.tripDamagePhoto.findFirst({
+      where: { id, unitId },
+      select: { content: true },
+    });
+    if (!photo) throw new NotFoundException('Foto no disponible.');
+    return photo;
   }
 
   async execute(user: AuthUser, body: unknown) {

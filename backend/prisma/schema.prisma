@@ -210,3 +210,22 @@ model Incident {
   @@index([associatedDriverId])
   @@index([resolvedById])
 }
+
+/// Evidencia de golpes del agregado operativo, separada de los snapshots JSON.
+model TripDamagePhoto {
+  id           String   @id @default(uuid()) @db.Uuid
+  unitId       String
+  tripId       String?
+  sourceId     String
+  title        String
+  stage        String?
+  driverId     String?
+  driverName   String?
+  uploadedById String
+  uploadedBy   String
+  uploadedAt   DateTime @default(now()) @db.Timestamptz(3)
+  content      Bytes
+
+  @@index([unitId, uploadedAt])
+  @@index([unitId, sourceId])
+}

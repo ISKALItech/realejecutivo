@@ -1,10 +1,13 @@
 import type { AuthUser } from "./auth";
 import type { ReviewType } from "./catalogs";
 import type { Vehicle } from "./data";
+import { validateTripSettlement, type TripSettlement } from "./trip-settlement";
+import { inspectionTemplate } from "./trip-check-in";
 import { domainStorage } from "./storage";
 
 export type TripAnswer = "good" | "fault";
 export type TripInspection = {
+  odometer?: number;
   faultKinds?: Record<string, "Golpe" | "Falla">;
   articles?: {
     articleId: string;
@@ -34,15 +37,22 @@ export type TripCase = {
   closedAt: string | null;
   closedBy: { id: string; name: string } | null;
   closingNotes: string;
+  detail?: { destination: string; folio: string };
+  settlement?: TripSettlement;
+  checkInV1?: true;
 };
 export const TRIP_CASES_KEY = "real-ejecutivo.demo.trip-cases.v1";
 export const canCloseTrip = (user: AuthUser) =>
   user.role === "LEAD_MECHANIC" || user.role === "ADMIN";
 export const tripStatus = (item: TripCase) =>
   item.closedAt
-    ? "Cierre de caso"
+    ? item.checkInV1
+      ? "Post trip aprobado"
+      : "Cierre de caso"
     : item.pre && item.post
-      ? "Pendiente de revisión"
+      ? item.checkInV1
+        ? "Post trip pendiente de aprobación"
+        : "Pendiente de revisión"
       : item.pre
         ? "Post trip pendiente"
         : "Pre trip pendiente";
@@ -135,6 +145,33 @@ export function loadTripCases(raw?: string | null): TripCase[] {
       }
       if (item.post && !item.pre) throw new Error();
       if (
+        item.detail &&
+        (!item.detail.destination?.trim() ||
+          item.detail.destination.length > 120 ||
+          typeof item.detail.folio !== "string" ||
+          item.detail.folio.length > 80)
+      )
+        throw new Error();
+      for (const stage of [item.pre, item.post]) {
+        if (
+          stage?.odometer !== undefined &&
+          (!Number.isSafeInteger(stage.odometer) ||
+            stage.odometer < 0 ||
+            stage.odometer > 1_000_000_000)
+        )
+          throw new Error();
+      }
+      if (item.settlement) {
+        validateTripSettlement(item.settlement);
+        if (
+          !item.pre ||
+          !item.post ||
+          item.settlement.submittedBy !== item.driverId ||
+          typeof item.settlement.submittedAt !== "string"
+        )
+          throw new Error();
+      }
+      if (
         (item.closedAt === null) !== (item.closedBy === null) ||
         (item.closedAt !== null &&
           (typeof item.closedAt !== "string" ||
@@ -161,7 +198,12 @@ export function persistTripCases(cases: TripCase[]): void {
 export function startTripCase(
   cases: TripCase[],
   user: AuthUser,
-  input: { busId: string; departureDate: string; returnDate: string },
+  input: {
+    busId: string;
+    departureDate: string;
+    returnDate: string;
+    detail?: TripCase["detail"];
+  },
   vehicles: Vehicle[],
 ): TripCase[] {
   if (user.role !== "DRIVER")
@@ -180,6 +222,13 @@ export function startTripCase(
     throw new Error(
       "Esta unidad ya tiene un caso abierto. Debe cerrarse antes de iniciar otro.",
     );
+  if (
+    input.detail &&
+    (!input.detail.destination.trim() ||
+      input.detail.destination.length > 120 ||
+      input.detail.folio.length > 80)
+  )
+    throw new Error("Captura un destino válido y revisa el folio.");
   const id = crypto.randomUUID();
   const item: TripCase = {
     id,
@@ -197,6 +246,15 @@ export function startTripCase(
     closedAt: null,
     closedBy: null,
     closingNotes: "",
+    ...(input.detail
+      ? {
+          checkInV1: true as const,
+          detail: {
+            destination: input.detail.destination.trim(),
+            folio: input.detail.folio.trim(),
+          },
+        }
+      : {}),
   };
   return [item, ...cases];
 }
@@ -211,6 +269,7 @@ export function submitTripInspection(
   template?: ReviewType,
   articleCounts?: Record<string, number>,
   faultActions?: Record<string, "report" | "request" | "damage">,
+  odometer?: number,
 ): TripCase[] {
   void articleCounts;
   void faultActions;
@@ -221,7 +280,7 @@ export function submitTripInspection(
     throw new Error("Esta revisión ya fue enviada o el caso está cerrado.");
   if (stage === "post" && !item.pre)
     throw new Error("Realiza primero la revisión pre trip.");
-  const definition = item.template ?? template;
+  const definition = inspectionTemplate(item, template);
   if (
     !definition ||
     definition.frequency !== "trip" ||
@@ -243,7 +302,22 @@ export function submitTripInspection(
     !notes.trim()
   )
     throw new Error("Las observaciones son obligatorias cuando hay una falla.");
+  if (item.detail && odometer === undefined)
+    throw new Error("Captura el odómetro de esta revisión.");
+  if (
+    odometer !== undefined &&
+    (!Number.isSafeInteger(odometer) ||
+      odometer < 0 ||
+      odometer > 1_000_000_000 ||
+      (stage === "post" &&
+        item.pre?.odometer !== undefined &&
+        odometer < item.pre.odometer))
+  )
+    throw new Error(
+      "Captura un odómetro válido; el final no puede ser menor que el inicial.",
+    );
   const inspection: TripInspection = {
+    ...(odometer === undefined ? {} : { odometer }),
     answers: Object.fromEntries(
       definition.aspects.map((aspect) => [aspect.id, answers[aspect.id]]),
     ),
