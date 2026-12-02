@@ -7,6 +7,7 @@ import "./styles/workspace.css";
 import "./styles/login.css";
 import "./styles/operations.css";
 import "./styles/role-experience.css";
+import "./styles/inventory.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

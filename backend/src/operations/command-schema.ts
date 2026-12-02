@@ -246,7 +246,7 @@ const commandSchema = z.discriminatedUnion('type', [
         .strict(),
     })
     .strict(),
-  z.object({ type: z.literal('stock.add'), id, input: entry }).strict(),
+  z.object({ type: z.literal('stock.add'), id, input: entry.extend({kind: z.enum(['purchase','other']).optional(), reason:z.string().trim().max(300).optional()}).strict() }).strict(),
   z
     .object({
       type: z.literal('service.save'),

@@ -26,6 +26,7 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
   let revision = 0;
   const origin = 'http://127.0.0.1:5173';
   const cookies: Record<string, string> = {};
+  const fixtureCredential = randomUUID();
   const actorIds: Record<string, string> = {};
   const vehicleId = randomUUID(),
     sprinterId = randomUUID(),
@@ -88,14 +89,14 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
           username,
           name: `Prueba ${key}`,
           role,
-          passwordHash: await hashPassword('Test-Operations-123'),
+          passwordHash: await hashPassword(fixtureCredential),
         },
       });
       actorIds[key] = user.id;
       const login = await request(app.getHttpServer())
         .post('/api/auth/login')
         .set('Origin', origin)
-        .send({ username, password: 'Test-Operations-123' })
+        .send({ username, password: fixtureCredential })
         .expect(200);
       cookies[key] = (
         login.headers['set-cookie'] as unknown as string[]
@@ -1507,4 +1508,27 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
     expect(await prisma.operationEvent.count({ where: { type: 'trip.fuel.add', userId: actorIds.driver } })).toBe(1);
   });
 
+  it('clasifica recepciones de compra con identidad del servidor, valida folio y conserva el saldo', async () => {
+    const start = await latest();
+    const id = randomUUID();
+    const date = new Intl.DateTimeFormat('en-CA', {
+      timeZone:'America/Tijuana',year:'numeric',month:'2-digit',day:'2-digit',
+    }).format(new Date());
+    const input = {sku:'CONTROL-INV',name:'Filtro ficticio',location:'A-01',description:'',unit:'pza' as const,minStock:2,maxStock:12};
+    await command('warehouse',{type:'product.save',clientId:id,input,
+      initial:{quantity:2,unitCost:45,occurredOn:date,supplier:'',receiptReference:''}});
+    const purchase = {type:'stock.add',id,input:{kind:'purchase',quantity:6,unitCost:50,occurredOn:date,supplier:'Proveedor de prueba',receiptReference:'INV-C-001'}} as const;
+    await command('driver',purchase,403);
+    await command('warehouse',{...purchase,input:{...purchase.input,receiptReference:''}},400);
+    await command('warehouse',purchase);
+    await command('warehouse',{...purchase,input:{...purchase.input,supplier:'  proveedor de prueba  ',receiptReference:'inv-c-001'}},400);
+    const after = await latest();
+    const saved = after.catalogs.products.find(x=>x.id===id);
+    expect(saved?.entries.map(e=>[e.kind,e.quantity,e.unitCost,e.actor?.id])).toEqual([
+      ['opening',2,45,actorIds.warehouse],['purchase',6,50,actorIds.warehouse],
+    ]);
+    expect(availableStock(saved!,after.workbench.orders)).toBe(8);
+    expect(after.revision).toBe(start.revision+2);
+    expect((await latest('driver')).catalogs.products).not.toContainEqual(expect.objectContaining({id}));
+  });
 });

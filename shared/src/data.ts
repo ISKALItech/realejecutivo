@@ -39,6 +39,9 @@ export type Product = {
   entries: StockEntry[];
 };
 export type StockEntry = {
+  kind?: "purchase" | "opening" | "other";
+  reason?: string;
+  actor?: { id: string; name: string };
   id: string;
   quantity: number;
   unitCost: number;

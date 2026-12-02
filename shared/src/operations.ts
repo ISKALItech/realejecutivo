@@ -345,6 +345,7 @@ export function applyCommand(
         command.input,
         command.initial,
         command.id,
+        user,
       );
       identify(next.catalogs.products, command.id, command.clientId);
       break;
@@ -358,7 +359,7 @@ export function applyCommand(
       );
       break;
     case "stock.add":
-      next.catalogs = addStockEntry(c, command.id, command.input);
+      next.catalogs = addStockEntry(c, command.id, command.input, user);
       break;
     case "service.save":
       next.catalogs = saveService(c, command.input, command.id);

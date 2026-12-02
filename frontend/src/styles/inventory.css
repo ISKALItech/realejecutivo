@@ -1,0 +1,206 @@
+.visual-refresh[data-page] .inventory-home {
+  margin-bottom: 20px;
+}
+.inventory-banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+.visual-refresh[data-page] .inventory-banner h2 {
+  font-family: var(--re-font-heading);
+  font-size: clamp(20px, 3vw, 26px);
+  margin: 3px 0;
+}
+.inventory-banner p {
+  color: var(--re-text-muted);
+  margin: 4px 0 0;
+}
+.inventory-attention {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  background: #fff3da;
+  color: #754812;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.inventory-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.visual-refresh[data-page] .inventory-actions .button {
+  min-height: 54px;
+  justify-content: center;
+  padding-inline: 10px;
+  white-space: normal;
+  text-align: left;
+}
+.inventory-actions svg {
+  flex-shrink: 0;
+}
+.visual-refresh[data-page] .inventory-tabs {
+  margin: 0 0 10px;
+}
+.inventory-report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.inventory-report .inventory-report-controls .inventory-tabs {
+  margin-bottom: 0;
+}
+.inventory-list-button,
+.inventory-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--re-border);
+  border-radius: 9px;
+  background: #f8fbf6;
+  color: var(--re-text);
+  padding: 10px 13px;
+  margin: 6px 0;
+  min-height: 48px;
+  overflow-wrap: anywhere;
+}
+.inventory-status-row > div:last-child {
+  text-align: right;
+}
+.inventory-list-button > span {
+  min-width: 0;
+}
+.inventory-list-button small,
+.inventory-status-row small {
+  display: block;
+  color: var(--re-text-muted);
+  font-size: 13px;
+}
+.inventory-list-button:hover {
+  background: #edf4eb;
+  border-color: var(--re-control-border);
+}
+.inventory-list-button svg {
+  flex-shrink: 0;
+}
+.inventory-picker {
+  max-height: min(55vh, 400px);
+  overflow: auto;
+  padding: 4px;
+  margin-block: 8px;
+}
+.inventory-ranking ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.inventory-ranking li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.inventory-ranking li strong {
+  white-space: nowrap;
+}
+.inventory-bar {
+  display: block;
+  height: 6px;
+  border-radius: 5px;
+  background: #edf3ec;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.inventory-bar > span {
+  display: block;
+  height: 100%;
+  background: #3c7559;
+}
+.inventory-bar .negative {
+  background: #a45232;
+}
+.inventory-report .inventory-ranking > .button {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+.inventory-ledger-filters {
+  margin-block: 10px;
+}
+.inventory-ledger > .data-table {
+  min-width: 740px;
+}
+.inventory-report .dash-card {
+  min-width: 0;
+}
+.inventory-report .dash-intro h2 {
+  color: #f7fbf8;
+}
+@media (max-width: 620px) {
+  .inventory-actions {
+    grid-template-columns: 1fr;
+  }
+  .visual-refresh[data-page] .inventory-actions .button {
+    justify-content: flex-start;
+    min-height: 48px;
+  }
+  .inventory-status-row {
+    flex-wrap: wrap;
+  }
+  .inventory-status-row > div:last-child {
+    text-align: left;
+  }
+  .inventory-report-controls > .field {
+    width: 100%;
+  }
+}
+#warehouse-catalog {
+  scroll-margin-top: 85px;
+}
+.inventory-supply-cards {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0;
+}
+.inventory-supply-card {
+  border: 1px solid var(--re-border);
+  border-radius: 12px;
+  background: #f8fbf7;
+  padding: 12px;
+  min-width: 0;
+}
+.inventory-supply-card legend {
+  font-weight: 750;
+  padding-inline: 6px;
+  font-size: 15px;
+}
+.inventory-supply-card p {
+  margin-block: 0 8px;
+  font-size: 14px;
+  color: var(--re-text-muted);
+}
+.inventory-supply-card .inventory-delta {
+  margin-block: 10px 0;
+  color: #244e3d;
+  font-weight: 700;
+}
+@media (max-width:620px) {
+  .visual-refresh[data-page="materials"] .page-heading { margin-bottom:13px; }
+  .visual-refresh[data-page="materials"] .page-heading p { display:none; }
+  .visual-refresh[data-page="materials"] .dashboard-freshness { margin-bottom:12px; }
+}

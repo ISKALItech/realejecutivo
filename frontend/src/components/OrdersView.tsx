@@ -937,95 +937,46 @@ function MaterialsForm({
   return (
     <form onSubmit={submit}>
       <p className="modal-description">
-        Captura cantidades acumuladas físicamente entregadas y devueltas. Al
-        confirmar solo se aplica la diferencia respecto a capturas anteriores.
-        Las cantidades estimadas son de consulta.
+        Captura los totales de esta orden. Al confirmar solo se mueve la diferencia.
       </p>
       {error && (
         <div className="notice error" role="alert">
           {error}
         </div>
       )}
-      <div
-        className="table-scroll"
-        tabIndex={0}
-        role="region"
-        aria-label="Entregas y devoluciones, tabla desplazable"
-      >
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Material / disponible</th>
-              <th>Estimada</th>
-              <th>Entregada total</th>
-              <th>Devuelta total</th>
-              <th>Faltante confirmado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {totals.map((row, index) => {
-              const product = products.find(
-                (item) => item.id === row.productId,
-              );
-              const original = current.find(
-                (item) => item.productId === row.productId,
-              )!;
-              return (
-                <tr key={row.productId}>
-                  <td>
-                    {product?.name ?? row.productId}
-                    <small>
-                      {product ? availableStock(product, orders) : "?"}{" "}
-                      {product?.unit} disponibles
-                    </small>
-                  </td>
-                  <td>{original.estimated}</td>
-                  {(["delivered", "returned"] as const).map((field) => (
-                    <td key={field}>
-                      <input
-                        aria-label={`${field === "delivered" ? "Entregada" : "Devuelta"} ${product?.name}`}
-                        type="number"
-                        required
-                        min={field === "returned" ? 0 : original[field]}
-                        step={product?.unit === "pza" ? "1" : "0.001"}
-                        value={Number.isFinite(row[field]) ? row[field] : ""}
-                        onChange={(event) =>
-                          setTotals(
-                            totals.map((value, rowIndex) =>
-                              rowIndex === index
-                                ? {
-                                    ...value,
-                                    [field]:
-                                      event.target.value === ""
-                                        ? NaN
-                                        : Number(event.target.value),
-                                  }
-                                : value,
-                            ),
-                          )
-                        }
-                      />
-                    </td>
-                  ))}
-                  <td>{displayQuantity.format(pendingSupply(original.estimated, original.delivered - original.returned))}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="inventory-supply-cards" role="group" aria-label="Entregas y devoluciones">
+        {totals.map((row,index)=>{
+          const product=products.find(item=>item.id===row.productId);
+          const previous=current.find(item=>item.productId===row.productId)!;
+          const netChange = row.delivered - row.returned - previous.delivered + previous.returned;
+          return <fieldset className="inventory-supply-card" key={row.productId}>
+            <legend>{product?.name??row.productId}</legend>
+            <p>{product?.sku} · {product ? displayQuantity.format(availableStock(product,orders)) : "?"} {product?.unit} disponibles en almacén</p>
+            <p>Esta orden pidió <strong>{displayQuantity.format(previous.estimated)} {product?.unit}</strong> · Faltan <strong>{displayQuantity.format(pendingSupply(previous.estimated,previous.delivered-previous.returned))}</strong> al abrir.</p>
+            <div className="field-grid">
+              {(["delivered","returned"] as const).map(field=><label className="field" key={field}>
+                {field==="delivered"?"Total entregado hasta hoy":"Total devuelto hasta hoy"}
+                <input aria-label={`${field==="delivered"?"Entregada":"Devuelta"} ${product?.name}`}
+                  type="number" required min={field==="returned"?0:previous[field]}
+                  step={product?.unit==="pza"?"1":"0.001"}
+                  value={Number.isFinite(row[field])?row[field]:""}
+                  onChange={e=>{
+                    const val=e.target.value===""?NaN:Number(e.target.value);
+                    setTotals(current=>current.map((line,i)=>i===index?{...line,[field]:val}:line));
+                  }}/>
+              </label>)}
+            </div>
+            <p className="inventory-delta">{!Number.isFinite(netChange)?"Completa ambas cantidades.":
+              netChange>0?`Se descontarán ${displayQuantity.format(netChange)} ${product?.unit??""} del almacén.`:
+              netChange<0?`Volverán ${displayQuantity.format(-netChange)} ${product?.unit??""} al almacén.`:"Sin cambio de saldo en este artículo."}</p>
+          </fieldset>;
+        })}
       </div>
       <label className="field">
         Observaciones de entrega o devolución
         <textarea name="notes" maxLength={2000} rows={2} />
       </label>
-      <p>
-        Para reducir una devolución, indica el motivo de corrección o
-        recuperación. El movimiento anterior se conserva y se revalida el stock.
-      </p>
-      <p className="section-footnote">
-        No se permiten existencias negativas ni devolver más de lo entregado. Si
-        no hay stock, registra primero una entrada real en Artículos de almacén.
-      </p>
+      <p className="section-footnote">Si corriges una devolución, indica el motivo. No puedes devolver más de lo entregado ni dejar el stock en negativo.</p>
       <div className="modal-actions">
         <button type="submit" className="button primary">
           Confirmar materiales

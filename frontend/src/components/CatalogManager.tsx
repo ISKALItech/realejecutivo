@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   BusFront,
   Check,
@@ -35,6 +35,8 @@ import {
   type ReviewType,
 } from "../catalogs";
 import type { AuthUser } from "../auth";
+import type { StockShortcut } from "./InventoryWorkspace";
+import { movementLabels } from "../inventory-report";
 import { Modal } from "./Modal";
 import { MaterialPicker } from "./MaterialPicker";
 import { QuantityStepper } from "./QuantityStepper";
@@ -97,6 +99,7 @@ export function CatalogManager({
   stockBalances,
   stockOrders = [],
   stockUser,
+  stockShortcut,
 }: {
   section: CatalogSection;
   data: Catalogs;
@@ -106,13 +109,19 @@ export function CatalogManager({
   stockBalances?: Record<string, number>;
   stockOrders?: SavedOrder[];
   stockUser?: AuthUser;
+  stockShortcut?: StockShortcut;
 }) {
   const [search, setSearch] = useState("");
+  const [productFilter,setProductFilter] = useState("all");
   const [vehicleFilter, setVehicleFilter] = useState("all");
   const [editor, setEditor] = useState<{
     kind: CatalogSection | "entry" | "history" | "preview" | "count";
     id?: string;
   } | null>(null);
+  useEffect(()=>{
+    if (section === "materials" && stockShortcut && (stockShortcut.kind==="history"||canEdit))
+      setEditor({id:stockShortcut.id,kind:stockShortcut.kind});
+  },[stockShortcut,section,canEdit]);
   const matches = (value: string) =>
     value.toLocaleLowerCase("es").includes(search.toLocaleLowerCase("es"));
   const close = () => setEditor(null);
@@ -127,7 +136,7 @@ export function CatalogManager({
           : data.reviews.length;
   return (
     <>
-      <section className="card catalog-management">
+      <section className="card catalog-management" id={section==="materials"?"warehouse-catalog":undefined} tabIndex={section==="materials"?-1:undefined}>
         <div className="section-heading">
           <div>
             <h2>
@@ -135,7 +144,7 @@ export function CatalogManager({
             </h2>
             <p>
               {section === "materials"
-                ? "Sin categorías por ahora. Artículos medidos en piezas o litros."
+                ? "Busca por código, nombre o ubicación. Consulta el saldo y el historial de cada artículo."
                 : section === "vehicles"
                   ? "Una ficha por unidad: Autobús o Sprinter de pasajeros."
                   : section === "services"
@@ -163,6 +172,12 @@ export function CatalogManager({
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
+          {section === "materials" && (
+            <select aria-label="Filtrar artículos" value={productFilter} onChange={event=>setProductFilter(event.target.value)}>
+              <option value="all">Todos los artículos</option><option value="empty">Sin existencia</option>
+              <option value="location">Sin ubicación</option><option value="price">Sin costo de referencia</option>
+            </select>
+          )}
           {section === "vehicles" && (
             <select
               aria-label="Filtrar tipo de unidad"
@@ -178,7 +193,10 @@ export function CatalogManager({
         <div className="catalog-records">
           {section === "materials" &&
             data.products
-              .filter((item) => matches(`${item.sku} ${item.name}`))
+              .filter(item => matches(`${item.sku} ${item.name} ${item.location??""}`) &&
+                (productFilter==="all" || (productFilter==="empty" && (stockBalances?.[item.id]??stock(item))<=0)
+                  || (productFilter==="location" && !item.location?.trim())
+                  || (productFilter==="price" && !(item.entries.at(-1)?.unitCost ?? 0))))
               .map((product) => (
                 <article className="catalog-record" key={product.id}>
                   <span className="service-icon">
@@ -205,7 +223,7 @@ export function CatalogManager({
                         </strong>
                       </span>
                       <span>
-                        Último costo: <strong>{currency(product.cost)}</strong>
+                        Último costo: <strong>{product.entries.length ? currency(product.cost) : "Sin entrada registrada"}</strong>
                       </span>
                     </div>
                   </div>
@@ -493,9 +511,11 @@ export function CatalogManager({
 function EntryFields({
   product,
   unit: initialUnit = "pza",
+  purchase = false,
 }: {
   product?: Product;
   unit?: Product["unit"];
+  purchase?: boolean;
 }) {
   const unit = product?.unit ?? initialUnit;
   const [quantity, setQuantity] = useState(product ? "" : "0");
@@ -555,7 +575,8 @@ function EntryFields({
         <input
           name="supplier"
           maxLength={150}
-          placeholder="Nombre del proveedor (opcional)"
+          placeholder={purchase ? "Nombre del proveedor" : "Nombre del proveedor (opcional)"}
+          required={purchase}
         />
       </label>
       <label className="field full">
@@ -563,7 +584,8 @@ function EntryFields({
         <input
           name="receiptReference"
           maxLength={200}
-          placeholder="Folio de factura o ticket (opcional)"
+          placeholder={purchase ? "Folio de recepción, factura o ticket" : "Folio de factura o ticket (opcional)"}
+          required={purchase}
         />
         <small>
           Solo referencia de texto. Adjuntar archivos se implementará después.
@@ -775,9 +797,9 @@ function StockHistory({ product, orders }: { product: Product; orders: SavedOrde
   const quantity = (value: number) => `${formatStockQuantity.format(value)} ${product.unit}`;
   const rows = [
     ...product.entries.map((entry) => ({
-      id: entry.id, at: entry.createdAt, title: `Entrada · ${quantity(entry.quantity)}`,
-      detail: `${entry.occurredOn} · ${entry.supplier || "Sin proveedor"} · ${entry.receiptReference || "Sin comprobante"} · ${currency(entry.unitCost)} por ${product.unit}`,
-      actor: "",
+      id: entry.id, at: entry.createdAt, title: `${entry.kind ? movementLabels[entry.kind] : "Entrada histórica"} · ${quantity(entry.quantity)}`,
+      detail: `${entry.occurredOn} · ${entry.supplier || "Sin proveedor"} · ${entry.receiptReference || "Sin comprobante"} · ${currency(entry.unitCost)} por ${product.unit}${entry.reason ? " · "+entry.reason : ""}`,
+      actor: entry.actor?.name ?? "",
     })),
     ...(product.counts ?? []).map((count) => ({
       id: count.id, at: count.recordedAt,
@@ -812,9 +834,11 @@ function EntryEditor({
   onDone: () => void;
 }) {
   const [error, setError] = useState("");
+  const [kind,setKind] = useState<"purchase"|"other">("purchase");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = entryInput(new FormData(event.currentTarget));
+    const fields = new FormData(event.currentTarget);
+    const input = {...entryInput(fields),kind,...(kind==="other"?{reason:text(fields,"entryReason")}:{})};
     const message = await onCommit(
       (data) => addStockEntry(data, product.id, input),
       "Entrada guardada con su costo histórico en PostgreSQL.",
@@ -833,7 +857,13 @@ function EntryEditor({
       </p>
       <FormError message={error} />
       <div className="field-grid">
-        <EntryFields product={product} />
+        <label className="field full">Tipo de entrada
+          <select name="entryKind" value={kind} onChange={e=>setKind(e.target.value as typeof kind)}>
+            <option value="purchase">Compra recibida</option><option value="other">Otra entrada (no es compra)</option>
+          </select>
+        </label>
+        <EntryFields product={product} purchase={kind==="purchase"} />
+        {kind==="other" && <label className="field full">Motivo de la entrada<input name="entryReason" maxLength={300} required /></label>}
       </div>
       <FormActions onCancel={onDone} label="Registrar entrada" />
     </form>

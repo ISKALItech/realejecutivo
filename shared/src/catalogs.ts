@@ -145,7 +145,10 @@ export function loadCatalogs(
               "createdAt",
             ]) &&
             finite(entry.quantity) &&
-            finite(entry.unitCost),
+            finite(entry.unitCost) &&
+            (entry.kind === undefined || ["purchase", "opening", "other"].includes(String(entry.kind))) &&
+            (entry.reason === undefined || typeof entry.reason === "string") &&
+            (entry.actor === undefined || (record(entry.actor) && texts(entry.actor, ["id", "name"]))),
         ),
     ) &&
     Array.isArray(value.services) &&
@@ -313,7 +316,7 @@ export function saveVehicle(
   };
 }
 
-export type EntryInput = Omit<StockEntry, "id" | "createdAt">;
+export type EntryInput = Omit<StockEntry, "id" | "createdAt" | "actor">;
 function validateEntry(
   input: EntryInput,
   unit: Product["unit"],
@@ -323,10 +326,11 @@ function validateEntry(
     !finite(input.quantity) ||
     input.quantity < 0 ||
     (!allowZero && input.quantity === 0) ||
-    (unit === "pza" && !Number.isInteger(input.quantity))
+    (unit === "pza" && !Number.isInteger(input.quantity)) ||
+    (unit === "L" && Math.abs(input.quantity * 1000 - Math.round(input.quantity * 1000)) > 1e-6)
   )
     throw new Error(
-      "La cantidad debe ser positiva; las piezas deben ser enteras.",
+      "Usa cantidades positivas: piezas enteras o litros con hasta tres decimales.",
     );
   if (
     !finite(input.unitCost) ||
@@ -336,6 +340,13 @@ function validateEntry(
     throw new Error(
       "El costo unitario debe ser no negativo y tener máximo dos decimales.",
     );
+  if (input.kind === "other" && (!input.reason?.trim() || input.reason.trim().length > 300))
+    throw new Error("Explica el motivo de esta entrada en hasta 300 caracteres.");
+  if (input.kind === "purchase" && (!input.supplier.trim() || !input.receiptReference.trim()))
+    throw new Error("La compra necesita proveedor y folio de recepción o comprobante.");
+  if (input.kind === "purchase" && input.occurredOn > new Intl.DateTimeFormat("en-CA", {
+    timeZone:"America/Tijuana", year:"numeric", month:"2-digit", day:"2-digit",
+  }).format(new Date())) throw new Error("La fecha de recepción no puede estar en el futuro.");
   const entryDate = new Date(`${input.occurredOn}T12:00:00Z`);
   if (
     input.quantity > 0 &&
@@ -350,12 +361,20 @@ export function addStockEntry(
   data: Catalogs,
   productId: string,
   input: EntryInput,
+  actor?: StockEntry["actor"],
 ): Catalogs {
   const product = data.products.find((item) => item.id === productId);
   if (!product) throw new Error("El artículo no existe.");
   validateEntry(input, product.unit);
+  const key = (v: string) => normalized(v.trim().replace(/\s+/g, " "));
+  if (input.kind === "purchase" && product.entries.some(entry =>
+    entry.kind === "purchase" && key(entry.supplier) === key(input.supplier) &&
+    key(entry.receiptReference) === key(input.receiptReference)))
+    throw new Error("Ya se registró una compra de este artículo con ese proveedor y folio.");
   const entry: StockEntry = {
     ...input,
+    ...(actor ? {actor: {id:actor.id,name:actor.name}} : {}),
+    ...(input.reason ? {reason:input.reason.trim()} : {}),
     supplier: input.supplier.trim(),
     receiptReference: input.receiptReference.trim(),
     id: crypto.randomUUID(),
@@ -384,6 +403,7 @@ export function saveProduct(
   },
   initial: EntryInput,
   id?: string,
+  actor?: StockEntry["actor"],
 ): Catalogs {
   const sku = normalized(input.sku);
   const previous = data.products.find((item) => item.id === id);
@@ -446,7 +466,7 @@ export function saveProduct(
       : [...data.products, product],
   };
   return !old && initial.quantity > 0
-    ? addStockEntry(next, product.id, initial)
+    ? addStockEntry(next, product.id, { ...initial, kind: "opening" }, actor)
     : next;
 }
 

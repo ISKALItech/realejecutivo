@@ -41,6 +41,7 @@ export type DashboardPage =
   | "vehicles"
   | "orders"
   | "materials"
+  | "inventory-report"
   | "requests";
 const money = new Intl.NumberFormat("es-MX", {
   style: "currency",
@@ -534,8 +535,8 @@ export function AdminDashboard({
                 <dd>{display(m.minimum)}</dd>
               </div>
             </dl>
-            <button className="dash-link" onClick={() => onOpen("materials")}>
-              Consultar inventario <ArrowRight size={17} aria-hidden="true" />
+            <button className="dash-link" onClick={() => onOpen("inventory-report")}>
+              Ver costos y movimientos <ArrowRight size={17} aria-hidden="true" />
             </button>
           </section>
         </div>

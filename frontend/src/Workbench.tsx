@@ -74,6 +74,7 @@ import {
   type ServiceRequest,
 } from "./requests";
 import { ApiError, roleLabels, type AuthUser } from "./auth";
+import { InventoryReport, WarehouseHome, type StockShortcut } from "./components/InventoryWorkspace";
 import { TripReviews } from "./components/TripReviews";
 import { OrdersView, type CommitWorkbench } from "./components/OrdersView";
 import { VehicleHistory } from "./components/VehicleHistory";
@@ -88,7 +89,6 @@ import {
 } from "./components/WorkshopDirectory";
 import {
   MaintenancePriorities,
-  WarehousePriorities,
 } from "./components/OperationsPriorities";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { loadTripCases } from "./trip-reviews";
@@ -130,6 +130,7 @@ export default function Workbench({
   authNotice?: string;
 }) {
   const [view, setView] = useState<
+    | "inventory-report"
     | "dashboard"
     | "fuel"
     | "margin"
@@ -212,6 +213,7 @@ export default function Workbench({
   }, [view]);
   const [vehicleId, setVehicleId] = useState("");
   const [focusedOrderId, setFocusedOrderId] = useState<string | undefined>();
+  const [stockShortcut,setStockShortcut] = useState<StockShortcut | undefined>();
   const [orderPicker, setOrderPicker] = useState<{
     serviceId: string;
     materialId?: string;
@@ -337,6 +339,9 @@ export default function Workbench({
   }, [errors]);
 
   const adminReports = {
+    "inventory-report": ["Reporte de almacén","Compras, costo neto de materiales y existencias para tomar decisiones.",Package],
+
+
     dashboard: [
       "Resumen de operación",
       "Qué necesita atención y cómo va la operación.",
@@ -767,10 +772,15 @@ export default function Workbench({
   };
 
   type Page = typeof view;
+  function openStockOrder(id: string) {
+    navigate("orders");
+    setFocusedOrderId(id);
+  }
   function navigate(next: Page, focus = true) {
     if (next === "orders" && view === "create") setModal("cancel");
     else setView(next);
     setFocusedOrderId(undefined);
+    setStockShortcut(undefined);
     setServiceOrigin(null);
     setErrors([]);
     setMessage("");
@@ -818,6 +828,7 @@ export default function Workbench({
               ["admin-settlements", "Liquidaciones", Wallet],
               ["fuel", "Combustible", Fuel],
               ["margin", "Margen por destino", Route],
+              ["inventory-report", "Reporte de almacén", Package],
             ] as NavItem[],
           },
         ]
@@ -1064,7 +1075,16 @@ export default function Workbench({
               {initialWorkbench.error}
             </div>
           )}
-          {view === "dashboard" && role === "admin" ? (
+          {remoteEnabled() && (view==="inventory-report"||view==="materials") && (
+            <div className="dashboard-freshness">
+              <button className="button secondary" onClick={()=>void refreshDashboard()} disabled={refreshing}>{refreshing?"Actualizando…":"Actualizar almacén"}</button>
+              {refreshNotice && <span role="status">Almacén actualizado.</span>}
+              {refreshError && <span role="alert">No se pudo actualizar. Sigues viendo los últimos datos cargados.</span>}
+            </div>
+          )}
+          {view === "inventory-report" && role === "admin" ? (
+            <InventoryReport catalogs={catalogData} data={workbench} onOrder={openStockOrder} />
+          ) : view === "dashboard" && role === "admin" ? (
             <>
               {remoteEnabled() && (
                 <div className="dashboard-freshness">
@@ -1248,13 +1268,11 @@ export default function Workbench({
                   }}
                 />
               )}
-              {catalogSection === "materials" &&
-                (role === "warehouse" || role === "admin") && (
-                  <WarehousePriorities
-                    catalogs={catalogData}
-                    data={workbench}
-                  />
-                )}
+              {catalogSection === "materials" && (role === "warehouse" || role === "admin") && (
+                <WarehouseHome catalogs={catalogData} data={workbench}
+                  onProduct={(id,kind)=>setStockShortcut(prev=>({id,kind,token:(prev?.token??0)+1}))}
+                  onOrder={openStockOrder} onReport={role==="admin" ? ()=>navigate("inventory-report") : undefined}/>
+              )}
               <CatalogManager
                 key={catalogSection}
                 section={catalogSection}
@@ -1264,6 +1282,7 @@ export default function Workbench({
                 stockBalances={stockBalances}
                 stockOrders={workbench.orders}
                 stockUser={user}
+                stockShortcut={stockShortcut}
                 onOpenVehicle={(vehicle) => {
                   setVehicleId(vehicle.id);
                   setView("vehicle-history");
