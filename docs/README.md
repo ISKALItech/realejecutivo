@@ -51,3 +51,5 @@
 - [Instrucciones para agentes](../AGENTS.md).
 - [Decisiones vigentes del MVP](proyecto/decisiones-mvp-2026-10-28.md): sustituye los puntos incompatibles del alcance anterior.
 - [Clasificación Autobús/Sprinter y compatibilidad del 30/10](proyecto/unidades-sprinter-2026-10-30.md): sustituye las exclusiones anteriores.
+
+[Combustible, costos y prioridades operativas](proyecto/combustible-inteligencia-operativa.md).

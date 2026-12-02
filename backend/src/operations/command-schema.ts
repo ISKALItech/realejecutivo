@@ -424,6 +424,37 @@ const commandSchema = z.discriminatedUnion('type', [
     .strict(),
   z
     .object({
+      type: z.literal('trip.fuel.add'),
+      id,
+      loadId: z.string().uuid(),
+      input: z
+        .object({
+          fueledAt: z.string().datetime({ offset: true }),
+          fuelType: z.enum(['diesel', 'gasoline']),
+          receipt: z.string().trim().max(100),
+          odometer: z.number().int().min(0).max(1_000_000_000),
+          liters: z.number().min(0.001).max(2000),
+          cents: z.number().int().min(1).max(100_000_000),
+          station: z.string().trim().min(1).max(120),
+          payment: z.enum(['cash', 'credit']),
+          fullTank: z.boolean(),
+          advanceOwner: z.literal('primary').optional(),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('trip.fuel.review'),
+      id,
+      loadId: z.string().uuid(),
+      status: z.enum(['verified', 'observed', 'void']),
+      note: z.string().trim().max(400),
+      receipt: z.string().trim().max(100).optional(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('trip.settle'),
       id,
       input: z

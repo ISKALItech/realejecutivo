@@ -136,7 +136,10 @@ export class OperationsService {
       state.catalogs.reviews = [];
       state.trips = [];
     } else if (user.role === 'LEAD_MECHANIC') {
-      for (const trip of state.trips) delete trip.settlement;
+      for (const trip of state.trips) {
+        delete trip.settlement;
+        delete trip.fuelLoads;
+      }
     } else if (user.role === 'TECHNICIAN')
       throw new ForbiddenException('Módulo no disponible para este perfil.');
     const draft = await this.prisma.operationDraft.findUnique({

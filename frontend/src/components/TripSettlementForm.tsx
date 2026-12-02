@@ -5,6 +5,7 @@ import {
   validateTripSettlement,
   type TripSettlementInput,
 } from "../../../shared/src/trip-settlement";
+import { sameFuelLine, settlementFuelLines } from "../../../shared/src/trip-fuel";
 import type { TripCase } from "../trip-reviews";
 
 const mxn = new Intl.NumberFormat("es-MX", {
@@ -113,6 +114,7 @@ function SettlementSummary({
 }
 
 export function TripSettlementForm({ item, error, onSubmit }: FormProps) {
+  const registeredFuel = settlementFuelLines(item);
   const [fuel, setFuel] = useState<number[]>([]);
   const [expenses, setExpenses] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
@@ -179,7 +181,9 @@ export function TripSettlementForm({ item, error, onSubmit }: FormProps) {
       })),
     };
     try {
-      validateTripSettlement(payload);
+      if (payload.fuel.some((row, i) => [...registeredFuel, ...payload.fuel.slice(0, i)].some((other) => sameFuelLine(row, other))))
+        throw new Error("Las cargas registradas durante el viaje ya se incluyen. Elimina las duplicadas.");
+      validateTripSettlement({ ...payload, fuel: [...registeredFuel, ...payload.fuel] });
       setLocalError("");
     } catch (error) {
       setPreview(null);
@@ -383,6 +387,7 @@ export function TripSettlementForm({ item, error, onSubmit }: FormProps) {
         Agregar gasto
       </button>
       <h3>Cargas de combustible</h3>
+      {registeredFuel.length > 0 && <p>{registeredFuel.length} cargas registradas durante el viaje ya se incluyen. Agrega solo otras cargas que no registraste.</p>}
       {fuel.map((key, n) => (
         <fieldset className="trip-inspection-detail" key={key}>
           <legend>Carga {n + 1}</legend>
@@ -455,7 +460,7 @@ export function TripSettlementForm({ item, error, onSubmit }: FormProps) {
       <button
         type="button"
         className="button secondary"
-        disabled={saving || fuel.length >= 30}
+        disabled={saving || fuel.length + registeredFuel.length >= 30}
         onClick={() => {
           setPreview(null);
           const key = ++id.current;
@@ -469,7 +474,7 @@ export function TripSettlementForm({ item, error, onSubmit }: FormProps) {
         Chofer.
       </p>
       {preview && (
-        <SettlementSummary input={preview} driver={item.driverName} />
+        <SettlementSummary input={{ ...preview, fuel: [...registeredFuel, ...preview.fuel] }} driver={item.driverName} />
       )}
       <div className="modal-actions">
         <button type="submit" className="button primary" disabled={saving}>

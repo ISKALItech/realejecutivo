@@ -2,6 +2,7 @@ import type { AuthUser } from "./auth";
 import type { ReviewType } from "./catalogs";
 import type { Vehicle } from "./data";
 import { validateTripSettlement, type TripSettlement } from "./trip-settlement";
+import type { FuelLoad } from "./trip-fuel";
 import { inspectionTemplate } from "./trip-check-in";
 import { domainStorage } from "./storage";
 
@@ -39,6 +40,7 @@ export type TripCase = {
   closingNotes: string;
   detail?: { destination: string; folio: string };
   settlement?: TripSettlement;
+  fuelLoads?: FuelLoad[];
   checkInV1?: true;
 };
 export const TRIP_CASES_KEY = "real-ejecutivo.demo.trip-cases.v1";

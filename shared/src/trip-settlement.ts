@@ -1,5 +1,6 @@
 import type { AuthUser } from "./auth";
 import type { TripCase } from "./trip-reviews";
+import { sameFuelLine, settlementFuelLines } from "./trip-fuel";
 
 export const expenseCategories = [
   "Casetas",
@@ -124,7 +125,11 @@ export function submitTripSettlement(
     throw new Error(
       "Completa las dos revisiones y envía la liquidación una sola vez.",
     );
-  validateTripSettlement(input);
+  const registered = settlementFuelLines(trip);
+  if (input.fuel.some((row, i) => [...registered, ...input.fuel.slice(0,i)].some((other) => sameFuelLine(row, other))))
+    throw new Error("Hay cargas duplicadas. Las registradas durante el viaje ya se incluyen.");
+  const combined = { ...input, fuel: [...registered, ...input.fuel] };
+  validateTripSettlement(combined);
   if (
     (trip.pre.odometer !== undefined && trip.pre.odometer !== input.startKm) ||
     (trip.post.odometer !== undefined && trip.post.odometer !== input.endKm)
@@ -137,7 +142,7 @@ export function submitTripSettlement(
       ? {
           ...item,
           settlement: {
-            ...structuredClone(input),
+            ...structuredClone(combined),
             submittedAt: new Date().toISOString(),
             submittedBy: user.id,
           },

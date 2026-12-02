@@ -59,3 +59,9 @@ export const closeTripCase: typeof d.closeTripCase = (cases, user, id, notes) =>
 import { submitTripSettlement as settle } from "../../shared/src/trip-settlement";
 export const submitTripSettlement: typeof settle = (cases, user, id, input) =>
   track(settle(cases, user, id, input), { type: "trip.settle", id, input });
+
+import { addTripFuel as addFuel, reviewTripFuel as reviewFuel } from "../../shared/src/trip-fuel";
+export const addTripFuel: typeof addFuel = (cases, user, id, loadId, input) =>
+  track(addFuel(cases, user, id, loadId, input), { type: "trip.fuel.add", id, loadId, input });
+export const reviewTripFuel: typeof reviewFuel = (cases, user, id, loadId, status, note, receipt) =>
+  track(reviewFuel(cases, user, id, loadId, status, note, receipt), { type: "trip.fuel.review", id, loadId, status, note, receipt });

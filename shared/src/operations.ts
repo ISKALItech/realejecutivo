@@ -1,4 +1,5 @@
 import type { AuthUser } from "./auth";
+import { activeFuelLoads, addTripFuel, reviewTripFuel, type FuelInput, type FuelReviewStatus } from "./trip-fuel";
 import {
   addExternalService,
   decideCirculation,
@@ -170,6 +171,8 @@ export type Command =
       articleCounts?: Record<string, number>;
       faultActions?: Record<string, "report" | "request" | "damage">;
     }
+  | { type: "trip.fuel.add"; id: string; loadId: string; input: FuelInput }
+  | { type: "trip.fuel.review"; id: string; loadId: string; status: FuelReviewStatus; note: string; receipt?: string }
   | { type: "trip.settle"; id: string; input: TripSettlementInput }
   | { type: "trip.close"; id: string; notes: string }
   | { type: "draft.save"; form: OrderForm };
@@ -192,6 +195,7 @@ export function permitted(user: AuthUser, type: Command["type"]): boolean {
       "trip.start",
       "trip.submit",
       "trip.settle",
+      "trip.fuel.add",
     ].includes(type);
   if (user.role === "WAREHOUSE_CLERK")
     return [
@@ -599,6 +603,11 @@ export function applyCommand(
       next.trips[0].number = `REV-${sequence}`;
       break;
     case "trip.submit":
+      if (command.stage === "post") {
+        const trip = next.trips.find((v) => v.id === command.id);
+        if (trip?.driverId === user.id && activeFuelLoads(trip).some((v) => command.odometer === undefined || command.odometer < v.odometer))
+          throw new Error("El odómetro final debe cubrir las cargas activas. Si hay una captura incorrecta, solicita a Administración que la anule.");
+      }
       next.trips = submitTripInspection(
         next.trips,
         user,
@@ -692,6 +701,12 @@ export function applyCommand(
           // El aspecto fallido ya es un reporte persistente en vehicleIncidents; no duplicarlo.
         }
       }
+      break;
+    case "trip.fuel.add":
+      next.trips = addTripFuel(next.trips, user, command.id, command.loadId, command.input);
+      break;
+    case "trip.fuel.review":
+      next.trips = reviewTripFuel(next.trips, user, command.id, command.loadId, command.status, command.note, command.receipt);
       break;
     case "trip.settle":
       next.trips = submitTripSettlement(

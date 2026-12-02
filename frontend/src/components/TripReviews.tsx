@@ -14,6 +14,8 @@ import type { ReviewType } from "../catalogs";
 import { vehicleTypeLabel, type Vehicle } from "../data";
 import {
   canCloseTrip,
+  addTripFuel,
+  reviewTripFuel,
   closeTripCase,
   loadTripCases,
   persistTripCases,
@@ -33,6 +35,8 @@ import {
   inspectionTemplate,
 } from "../../../shared/src/trip-check-in";
 import { remoteEnabled, startOperations } from "../operations-client";
+import { FuelCapture, FuelOverview, RouteMarginOverview, TripFuelLedger, TripMargin } from "./TripFuel";
+import { verifiedFuelCycles } from "../../../shared/src/trip-fuel";
 import { Modal } from "./Modal";
 import { TripIncidents } from "./TripIncidents";
 import { loadWorkbench } from "../requests";
@@ -71,7 +75,7 @@ export function TripReviews({
     canCloseTrip(user) ? "pending" : "open",
   );
   const [dialog, setDialog] = useState<{
-    kind: "start" | "pre" | "post" | "detail" | "settle";
+    kind: "start" | "pre" | "post" | "detail" | "settle" | "fuel";
     id?: string;
   } | null>(null);
   const [dialogError, setDialogError] = useState("");
@@ -118,6 +122,7 @@ export function TripReviews({
       a.fleetNumber.localeCompare(b.fleetNumber, "es", { numeric: true }),
     );
   const selected = cases.find((item) => item.id === dialog?.id);
+  const cycles = user.role === "ADMIN" ? verifiedFuelCycles(cases) : [];
   const own = cases.filter(
     (item) => canCloseTrip(user) || item.driverId === user.id,
   );
@@ -143,6 +148,7 @@ export function TripReviews({
   async function commit(
     change: (latest: TripCase[]) => TripCase[],
     success: string,
+    keepOpen = false,
   ): Promise<boolean> {
     try {
       const next = change(loadTripCases());
@@ -150,7 +156,8 @@ export function TripReviews({
       setCases(loadTripCases());
       setError("");
       setMessage(success);
-      setDialog(null);
+      if (!keepOpen) setDialog(null);
+      setDialogError("");
       return true;
     } catch (error) {
       setDialogError(
@@ -204,6 +211,8 @@ export function TripReviews({
           {message}
         </div>
       )}
+      {user.role === "ADMIN" && remoteEnabled() && <FuelOverview cases={cases} cycles={cycles} onOpen={(id) => open("detail", id)} />}
+      {user.role === "ADMIN" && remoteEnabled() && <RouteMarginOverview cases={cases} cycles={cycles} onOpen={(id) => open("detail", id)} />}
       <section className="card trip-case-list">
         <div className="section-heading">
           <div>
@@ -334,6 +343,9 @@ export function TripReviews({
                         Capturar liquidación
                       </button>
                     )}
+                  {driverPortal && item.driverId === user.id && item.pre?.odometer !== undefined && !item.post && !item.closedAt && (
+                    <button type="button" className="button secondary" onClick={() => open("fuel", item.id)}>Registrar carga</button>
+                  )}
                   {!item.closedAt &&
                     user.role === "DRIVER" &&
                     item.driverId === user.id &&
@@ -553,6 +565,15 @@ export function TripReviews({
           />
         </Modal>
       )}
+      {selected && dialog?.kind === "fuel" && driverPortal && (
+        <Modal title="Registrar carga" onClose={() => setDialog(null)}>
+          {dialogError && <div className="notice error" role="alert">{dialogError}</div>}
+          <FuelCapture trip={selected} onSave={(input) =>
+            commit((latest) => addTripFuel(latest, user, selected.id, crypto.randomUUID(), input),
+              "Carga guardada. Se incluirá en la liquidación.")
+          } />
+        </Modal>
+      )}
       {selected && dialog?.kind === "detail" && (
         <Modal
           title={`Caso ${selected.number}`}
@@ -631,6 +652,10 @@ export function TripReviews({
             </div>
           )}
           {canSeeSettlement && <TripSettlementSummary item={selected} />}
+          {user.role === "ADMIN" && <TripMargin trip={selected} cycles={cycles} />}
+          {canSeeSettlement && <TripFuelLedger trip={selected} onReview={user.role === "ADMIN"
+            ? (loadId, status, note, receipt) => commit((latest) => reviewTripFuel(latest, user, selected.id, loadId, status, note, receipt), "Conciliación guardada.", true)
+            : undefined} />}
           {selected.closedAt ? (
             <div className="modal-note">
               <Check size={17} />

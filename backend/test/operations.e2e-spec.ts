@@ -1456,4 +1456,55 @@ databaseTests('Operación completa con PostgreSQL aislado', () => {
     await api().get(photoUrl).query({ tripId: id }).set('Cookie', cookies.driver).expect(200);
   });
 
+  it('guarda y concilia combustible sin exponer importes ni duplicarlos en la liquidación', async () => {
+    await latest();
+    const busId = randomUUID(), id = randomUUID(), loadId = randomUUID();
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Tijuana', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+    const day = ['year', 'month', 'day'].map(field => parts.find(p => p.type === field)!.value).join('-');
+    await command('admin', { type: 'vehicle.save', clientId: busId, input: {
+      type: 'truck', fleetNumber: 'DEMO-DIESEL', brand: 'Prueba', model: 'Modelo', year: 2024,
+      plate: '', vin: '1HGCM82633A004356', note: '', odometer: 1000,
+    } });
+    const { state } = await command('driver', { type: 'trip.start', clientId: id,
+      input: { busId, departureDate: day, returnDate: day, detail: { destination: 'Ruta de prueba', folio: 'DEMO-DIESEL' } },
+    });
+    const keys = ['re-physical-body', 're-physical-interior', 're-physical-wheels', 're-mechanical-dashboard',
+      're-mechanical-lights', 're-mechanical-controls', 're-mechanical-leaks',
+      ...(state.catalogs.reviews.find(r => r.id === 'trip')?.aspects.map(a => a.id) ?? [])];
+    const answers = Object.fromEntries(keys.map(key => [key, 'good' as const]));
+    const capture: Command = { type: 'trip.fuel.add', id, loadId, input: {
+      fueledAt: now.toISOString(), fuelType: 'diesel', receipt: '', odometer: 1300,
+      liters: 30, cents: 75000, station: 'Estación de prueba', payment: 'credit', fullTank: false,
+    } };
+    await command('driver', capture, 400);
+    await command('driver', { type: 'trip.submit', id, stage: 'pre', templateId: 'trip', answers, odometer: 1000, notes: '' });
+    await command('other', capture, 400);
+    const reply = await command('driver', capture);
+    const replay = await api().post('/api/operations/commands').set('Origin', origin).set('Cookie', cookies.driver).send(reply.envelope).expect(201);
+    expect(replay.body.revision).toBe(revision);
+    await command('driver', { ...capture, loadId: randomUUID() }, 400);
+    const verify: Command = { type: 'trip.fuel.review', id, loadId, status: 'verified', note: '', receipt: 'PRUEBA-100' };
+    await command('driver', verify, 403);
+    await command('mechanic', verify, 403);
+    await command('admin', verify);
+    expect((await latest('mechanic')).trips.find(t => t.id === id)).not.toHaveProperty('fuelLoads');
+    expect((await latest('other')).trips.find(t => t.id === id)).toBeUndefined();
+    const post = { type: 'trip.submit', id, stage: 'post', answers, odometer: 1200, notes: '' } as const;
+    await command('driver', post, 400);
+    await command('driver', { ...post, odometer: 1600 });
+    const settlement: Command = { type: 'trip.settle', id, input: {
+      startKm: 1000, endKm: 1600, advanceCents: 0, tripValueCents: 1600000, operatorRateBps: 1600, expenses: [], fuel: [],
+    } };
+    await command('driver', settlement);
+    await command('admin', { type: 'trip.fuel.review', id, loadId, status: 'void', note: 'No editar liquidación enviada' }, 400);
+    const saved = (await latest()).trips.find(t => t.id === id);
+    expect(saved?.fuelLoads).toEqual([expect.objectContaining({
+      id: loadId, enteredBy: actorIds.driver, receipt: '',
+      review: expect.objectContaining({ userId: actorIds.admin, receipt: 'PRUEBA-100', status: 'verified' }),
+    })]);
+    expect(saved?.settlement?.fuel).toEqual([expect.objectContaining({ liters: 30, cents: 75000, payment: 'credit' })]);
+    expect(await prisma.operationEvent.count({ where: { type: 'trip.fuel.add', userId: actorIds.driver } })).toBe(1);
+  });
+
 });

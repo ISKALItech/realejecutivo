@@ -5,6 +5,7 @@ export * from "./requests";
 export * from "./orders";
 export * from "./fleet";
 export * from "./trip-reviews";
+export * from "./trip-fuel";
 export * from "./quantities";
 export * from "./storage";
 export * from "./operations";

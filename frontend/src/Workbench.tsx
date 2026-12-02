@@ -84,6 +84,8 @@ import {
   ResponsiblePicker,
   WorkshopDirectory,
 } from "./components/WorkshopDirectory";
+import { MaintenancePriorities, WarehousePriorities } from "./components/OperationsPriorities";
+import { loadTripCases } from "./trip-reviews";
 import { workshop } from "../../shared/src/workshop";
 
 const DRAFT_KEY = "real-ejecutivo.demo.draft.v1";
@@ -1029,6 +1031,7 @@ export default function Workbench({
             />
           ) : view === "trip-reviews" && role !== "warehouse" ? (
             <>
+              {canManageWork && remoteEnabled() && <MaintenancePriorities catalogs={catalogData} data={workbench} trips={loadTripCases()} onOpen={(id) => { setVehicleId(id); setView("vehicle-history"); }} />}
               {role === "mechanic" && (
                 <PeriodicReviews
                   user={user}
@@ -1068,6 +1071,7 @@ export default function Workbench({
                   }}
                 />
               )}
+              {catalogSection === "materials" && (role === "warehouse" || role === "admin") && <WarehousePriorities catalogs={catalogData} data={workbench} />}
               <CatalogManager
                 key={catalogSection}
                 section={catalogSection}
