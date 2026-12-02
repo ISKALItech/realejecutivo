@@ -90,6 +90,7 @@ import {
 import {
   MaintenancePriorities,
 } from "./components/OperationsPriorities";
+import { WorkshopControl } from "./components/WorkshopControl";
 import { AdminDashboard } from "./components/AdminDashboard";
 import { loadTripCases } from "./trip-reviews";
 import { workshop } from "../../shared/src/workshop";
@@ -130,6 +131,7 @@ export default function Workbench({
   authNotice?: string;
 }) {
   const [view, setView] = useState<
+    | "workshop-control"
     | "inventory-report"
     | "dashboard"
     | "fuel"
@@ -153,7 +155,7 @@ export default function Workbench({
         : remoteEnabled() && user.role === "DRIVER"
           ? "trip-reviews"
           : remoteEnabled() && user.role === "LEAD_MECHANIC"
-            ? "trip-reviews"
+            ? "workshop-control"
             : "requests",
   );
   const role =
@@ -339,6 +341,7 @@ export default function Workbench({
   }, [errors]);
 
   const adminReports = {
+    "workshop-control": ["Control de Taller","Trabajo pendiente, circulación y resultados del mantenimiento.",Wrench],
     "inventory-report": ["Reporte de almacén","Compras, costo neto de materiales y existencias para tomar decisiones.",Package],
 
 
@@ -374,7 +377,7 @@ export default function Workbench({
         ? "materials"
         : role === "driver" && !remoteEnabled()
           ? "requests"
-          : "trip-reviews";
+          : role === "mechanic" ? "workshop-control" : "trip-reviews";
   const tripTitle =
     role === "driver" && remoteEnabled() ? "Mis viajes" : "Revisiones";
   const pageTitle =
@@ -799,6 +802,7 @@ export default function Workbench({
         ...(role === "admin"
           ? [["dashboard", "Resumen", LayoutDashboard] as const]
           : []),
+        ...(canManageWork ? [["workshop-control", "Control de Taller", Wrench] as const] : []),
         ...(role !== "warehouse"
           ? [
               [
@@ -865,6 +869,7 @@ export default function Workbench({
         ]
       : role === "mechanic"
         ? [
+            ["workshop-control", "Taller", Wrench],
             ["trip-reviews", "Revisiones", CheckCheck],
             ["orders", "Órdenes", ClipboardList],
             ["requests", "Solicitudes", MessageSquare],
@@ -1075,14 +1080,21 @@ export default function Workbench({
               {initialWorkbench.error}
             </div>
           )}
-          {remoteEnabled() && (view==="inventory-report"||view==="materials") && (
+          {remoteEnabled() && (view==="inventory-report"||view==="materials"||view==="workshop-control") && (
             <div className="dashboard-freshness">
-              <button className="button secondary" onClick={()=>void refreshDashboard()} disabled={refreshing}>{refreshing?"Actualizando…":"Actualizar almacén"}</button>
-              {refreshNotice && <span role="status">Almacén actualizado.</span>}
+              <button className="button secondary" onClick={()=>void refreshDashboard()} disabled={refreshing}>{refreshing?"Actualizando…":view==="workshop-control"?"Actualizar Taller":"Actualizar almacén"}</button>
+              {refreshNotice && <span role="status">{view==="workshop-control"?"Taller actualizado.":"Almacén actualizado."}</span>}
               {refreshError && <span role="alert">No se pudo actualizar. Sigues viendo los últimos datos cargados.</span>}
             </div>
           )}
-          {view === "inventory-report" && role === "admin" ? (
+          {view === "workshop-control" && canManageWork ? (
+            <WorkshopControl catalogs={catalogData} data={workbench} trips={loadTripCases()} admin={role==="admin"}
+              onOrder={openStockOrder} onUnit={id=>{ setVehicleId(id); navigate("vehicle-history"); }}
+              onRequests={()=>navigate("requests")}
+              onReviews={()=>{ setWorkshopReview("trips"); navigate("trip-reviews"); }}
+              onPreventive={()=>{ setWorkshopReview("preventive"); navigate("trip-reviews"); }}
+              onNewOrder={newOrder} />
+          ) : view === "inventory-report" && role === "admin" ? (
             <InventoryReport catalogs={catalogData} data={workbench} onOrder={openStockOrder} />
           ) : view === "dashboard" && role === "admin" ? (
             <>
@@ -1169,7 +1181,7 @@ export default function Workbench({
             />
           ) : view === "trip-reviews" && role !== "warehouse" ? (
             <>
-              {role === "mechanic" && remoteEnabled() && (
+              {canManageWork && remoteEnabled() && (
                 <div
                   className="workshop-switch request-filters"
                   role="group"
@@ -1197,8 +1209,8 @@ export default function Workbench({
                   </button>
                 </div>
               )}
-              {role === "mechanic" &&
-                (!remoteEnabled() || workshopReview === "preventive") && (
+              {canManageWork &&
+                ((!remoteEnabled() && role==="mechanic") || workshopReview === "preventive") && (
                   <>
                     {remoteEnabled() && (
                       <MaintenancePriorities
@@ -1219,9 +1231,7 @@ export default function Workbench({
                     />
                   </>
                 )}
-              {(role !== "mechanic" ||
-                !remoteEnabled() ||
-                workshopReview === "trips") && (
+              {(!canManageWork || !remoteEnabled() || workshopReview === "trips") && (
                 <TripReviews
                   user={user}
                   vehicles={buses}

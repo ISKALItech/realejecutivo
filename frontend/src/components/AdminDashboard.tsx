@@ -24,9 +24,9 @@ import {
 } from "../../../shared/src/trip-fuel";
 import { settlementTotals } from "../../../shared/src/trip-settlement";
 import {
-  externalTotal,
   latestCirculation,
 } from "../../../shared/src/unit-records";
+import { workshopReport } from "../workshop-report";
 import { reportWindow, type ReportPeriod } from "../report-dates";
 import {
   maintenancePriorities,
@@ -34,6 +34,7 @@ import {
 } from "./OperationsPriorities";
 
 export type DashboardPage =
+  | "workshop-control"
   | "trip-reviews"
   | "admin-settlements"
   | "fuel"
@@ -92,25 +93,11 @@ export function dashboardMetrics(
   });
   const workshop = maintenancePriorities(catalogs, data, trips);
   const stock = warehousePriorities(catalogs, data);
+  const work = workshopReport(data, period, now);
   const movements = data.orders
     .flatMap((o) => o.materialConfirmations ?? [])
     .filter((v) => inPeriod(v.at));
   const outside = (data.externalServices ?? []).filter((v) => inPeriod(v.date));
-  const internalAmount = Math.round(
-    movements.reduce(
-      (sum, v) =>
-        sum +
-        v.lines.reduce(
-          (sub, row) => sub + (row.delivered - row.returned) * row.unitCost,
-          0,
-        ),
-      0,
-    ) * 100,
-  );
-  const externalAmount = outside.reduce(
-    (sum, row) => sum + Math.round(externalTotal(row) * 100),
-    0,
-  );
   const statuses = catalogs.vehicles.map(
     (v) => latestCirculation(data, v.id)?.status ?? "unevaluated",
   );
@@ -126,6 +113,8 @@ export function dashboardMetrics(
     openOrders: data.orders.filter((v) => v.status !== "Finalizada").length,
     overdueUnits: workshop.filter((v) => v.flags.some((f) => f.overdue)).length,
     workshop,
+    workshopPaused:work.paused, workshopWaiting:work.pendingSupplies, workshopLate:work.late,
+    workshopClosed:work.closed.length,
     shortages: stock.filter((v) => v.short).length,
     minimum: stock.filter((v) => v.minimum).length,
     onTrip: trips.filter((t) => t.pre && !t.post && !t.closedAt).length,
@@ -145,9 +134,9 @@ export function dashboardMetrics(
       0,
     ),
     movements: movements.length,
-    internalAmount,
+    internalAmount:work.internal,
     externalServices: outside.length,
-    externalAmount,
+    externalAmount:work.external,
     measuredTrips: margins.length,
     margin: margins.reduce((sum, v) => sum + v, 0),
   };
@@ -314,6 +303,7 @@ export function AdminDashboard({
           <p>
             {display(m.overdueUnits)} con preventivos vencidos. Revisa primero
             las unidades que no pueden circular.
+            <br />{display(m.workshopPaused)} pausadas · {display(m.workshopWaiting)} sin surtir por completo · {display(m.workshopLate)} atrasadas.
           </p>
           <ul className="dash-legend dash-unit-list">
             {m.workshop
@@ -336,8 +326,8 @@ export function AdminDashboard({
                 </li>
               ))}
           </ul>
-          <button className="dash-link" onClick={() => onOpen("orders")}>
-            Consultar trabajo de Taller{" "}
+          <button className="dash-link" onClick={() => onOpen("workshop-control")}>
+            Abrir control de Taller{" "}
             <ArrowRight size={17} aria-hidden="true" />
           </button>
         </section>
@@ -477,6 +467,7 @@ export function AdminDashboard({
                 <Wrench size={21} aria-hidden="true" />
               </span>
               <h3 id="workshop-cost-panel">Costos registrados de Taller</h3>
+              <p>{display(m.workshopClosed)} órdenes terminadas en el periodo.</p>
             </div>
             <p>
               Salidas menos devoluciones por fecha de movimiento. Servicios

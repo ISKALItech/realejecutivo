@@ -204,3 +204,17 @@
   .visual-refresh[data-page="materials"] .page-heading p { display:none; }
   .visual-refresh[data-page="materials"] .dashboard-freshness { margin-bottom:12px; }
 }
+
+/* Taller shares the same touch targets and status language as Almacén. */
+.workshop-control { display:grid; gap:1rem; min-width:0; }
+.workshop-shortcuts, .workshop-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.65rem; margin:1rem 0; }
+.workshop-shortcuts button { justify-content:flex-start; text-align:left; }
+.workshop-stats div { display:grid; align-content:start; gap:.25rem; padding:.7rem; border:1px solid var(--line,#d6dfeb); border-radius:.75rem; min-width:0; }
+.workshop-stats strong { font-size:clamp(1rem,2.4vw,1.4rem); overflow-wrap:anywhere; }
+.workshop-control button small svg { vertical-align:middle; }
+.workshop-costs { margin-top:1.5rem; }
+.workshop-period { min-width:min(100%,10rem); }
+@media(max-width:440px){
+ .workshop-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .workshop-shortcuts { grid-template-columns:1fr; }
+}

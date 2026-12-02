@@ -41,7 +41,7 @@ export type Movement = {
   at: string;
   actor: string;
 };
-function lineCents(quantity: number, unitPrice: number) {
+export function lineCents(quantity: number, unitPrice: number) {
   // Preserve fractional liters and legacy prices to six decimals. Round each positive line to a cent.
   const numerator =
     BigInt(Math.round(quantity * 1_000_000)) *

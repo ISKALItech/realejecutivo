@@ -7,6 +7,8 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { defaultCatalogs } from "./catalogs";
 import { setDomainStorage } from "../../shared/src/storage";
 
+const mockSecret = crypto.randomUUID();
+
 const operations = () => ({
   catalogs: defaultCatalogs(),
   workbench: { orders: [], requests: [] },
@@ -68,7 +70,7 @@ afterEach(() => {
 });
 
 test.each([
-  ["mechanic", "Revisiones"],
+  ["mechanic", "Control de Taller"],
   ["driver", "Mis viajes"],
   ["warehouse", "Artículos de almacén"],
   ["admin", "Resumen de operación"],
@@ -86,7 +88,7 @@ test.each([
       screen.getByLabelText("Nombre de usuario"),
       testUsers[role].username,
     );
-    await user.type(screen.getByLabelText("Contraseña"), "PRUEBA123");
+    await user.type(screen.getByLabelText("Contraseña"), mockSecret);
     await user.click(
       screen.getByRole("button", { name: "Entrar a mi espacio" }),
     );
@@ -100,7 +102,7 @@ test.each([
         credentials: "include",
         body: JSON.stringify({
           username: testUsers[role].username,
-          password: "PRUEBA123",
+          password: mockSecret,
         }),
       }),
     );
@@ -147,7 +149,7 @@ test("restores a server session and logout returns to login", async () => {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("heading", {
-    name: "Revisiones",
+    name: "Control de Taller",
     level: 1,
   });
   await user.click(
