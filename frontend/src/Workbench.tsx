@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   currentSnapshot,
   executeCommand,
   remoteEnabled,
+  startOperations,
   track,
 } from "./operations-client";
 import { domainStorage } from "../../shared/src/storage";
@@ -13,12 +14,14 @@ import {
   BusFront,
   Check,
   CheckCheck,
-  ChevronDown,
   ChevronRight,
   CircleHelp,
   ClipboardList,
   Clock3,
   Eye,
+  Fuel,
+  Route,
+  Wallet,
   FileText,
   Gauge,
   LayoutDashboard,
@@ -28,7 +31,6 @@ import {
   Package,
   Plus,
   Search,
-  Settings2,
   ShieldCheck,
   Trash2,
   TriangleAlert,
@@ -84,7 +86,11 @@ import {
   ResponsiblePicker,
   WorkshopDirectory,
 } from "./components/WorkshopDirectory";
-import { MaintenancePriorities, WarehousePriorities } from "./components/OperationsPriorities";
+import {
+  MaintenancePriorities,
+  WarehousePriorities,
+} from "./components/OperationsPriorities";
+import { AdminDashboard } from "./components/AdminDashboard";
 import { loadTripCases } from "./trip-reviews";
 import { workshop } from "../../shared/src/workshop";
 
@@ -124,6 +130,10 @@ export default function Workbench({
   authNotice?: string;
 }) {
   const [view, setView] = useState<
+    | "dashboard"
+    | "fuel"
+    | "margin"
+    | "admin-settlements"
     | "create"
     | "orders"
     | "requests"
@@ -137,9 +147,13 @@ export default function Workbench({
   >(
     user.role === "WAREHOUSE_CLERK"
       ? "materials"
-      : user.role === "DRIVER" && remoteEnabled()
-        ? "trip-reviews"
-        : "requests",
+      : remoteEnabled() && user.role === "ADMIN"
+        ? "dashboard"
+        : remoteEnabled() && user.role === "DRIVER"
+          ? "trip-reviews"
+          : remoteEnabled() && user.role === "LEAD_MECHANIC"
+            ? "trip-reviews"
+            : "requests",
   );
   const role =
     user.role === "DRIVER"
@@ -230,6 +244,38 @@ export default function Workbench({
     null,
   );
   const [mobileNav, setMobileNav] = useState(false);
+  const [workshopReview, setWorkshopReview] = useState<"trips" | "preventive">(
+    "trips",
+  );
+  const refreshController = useRef<AbortController | null>(null);
+  useEffect(() => () => refreshController.current?.abort(), []);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState("");
+  const [refreshError, setRefreshError] = useState("");
+  const [lastRefresh, setLastRefresh] = useState(() => new Date());
+  async function refreshDashboard() {
+    if (refreshing) return;
+    const controller = new AbortController();
+    refreshController.current = controller;
+    setRefreshing(true);
+    setRefreshNotice("");
+    setRefreshError("");
+    try {
+      await startOperations(controller.signal);
+      if (controller.signal.aborted) return;
+      setWorkbench(loadWorkbench());
+      setCatalogData(loadCatalogs());
+      setLastRefresh(new Date());
+      setRefreshNotice("Resumen actualizado.");
+    } catch {
+      if (!controller.signal.aborted)
+        setRefreshError(
+          "No se pudo actualizar. Sigues viendo el último resumen cargado.",
+        );
+    } finally {
+      if (!controller.signal.aborted) setRefreshing(false);
+    }
+  }
   useEffect(() => {
     if (!mobileNav) return;
     const trigger = document.querySelector<HTMLButtonElement>(
@@ -290,9 +336,87 @@ export default function Workbench({
     if (errors.length) document.getElementById("form-errors")?.focus();
   }, [errors]);
 
+  const adminReports = {
+    dashboard: [
+      "Resumen de operación",
+      "Qué necesita atención y cómo va la operación.",
+      LayoutDashboard,
+    ],
+    fuel: [
+      "Combustible",
+      "Coteja las cargas y consulta el rendimiento medido de la flota.",
+      Fuel,
+    ],
+    margin: [
+      "Margen por destino",
+      "Compara viajes con consumo medido, sin contar los datos faltantes como cero.",
+      Route,
+    ],
+    "admin-settlements": [
+      "Liquidaciones de viajes",
+      "Consulta liquidaciones enviadas y las que faltan por capturar.",
+      Wallet,
+    ],
+  } as const;
+  const report =
+    view in adminReports
+      ? adminReports[view as keyof typeof adminReports]
+      : undefined;
+  const home =
+    role === "admin"
+      ? "dashboard"
+      : role === "warehouse"
+        ? "materials"
+        : role === "driver" && !remoteEnabled()
+          ? "requests"
+          : "trip-reviews";
+  const tripTitle =
+    role === "driver" && remoteEnabled() ? "Mis viajes" : "Revisiones";
+  const pageTitle =
+    report?.[0] ??
+    (directoryTitle ||
+      (view === "vehicle-history"
+        ? "Historial completo de la unidad"
+        : view === "trip-settlements"
+          ? "Liquidaciones"
+          : view === "trip-reviews"
+            ? tripTitle
+            : view === "new-service"
+              ? "Nuevo tipo de servicio"
+              : catalogSection
+                ? catalogPages[catalogSection].title
+                : view === "requests"
+                  ? role === "driver"
+                    ? "Solicitar un servicio"
+                    : "Solicitudes de servicio"
+                  : view === "create"
+                    ? "Nueva orden de mantenimiento"
+                    : "Órdenes de trabajo"));
+  const modeLabel = {
+    driver: "Chofer",
+    mechanic: "Taller",
+    admin: "Administración",
+    warehouse: "Almacén",
+  }[role];
+  const PageIcon =
+    report?.[2] ??
+    (view === "requests"
+      ? MessageSquare
+      : view === "trip-reviews"
+        ? role === "driver"
+          ? BusFront
+          : CheckCheck
+        : view === "vehicles" || view === "vehicle-history"
+          ? BusFront
+          : view === "materials"
+            ? Package
+            : view === "trip-settlements"
+              ? Wallet
+              : ClipboardList);
+
   useEffect(() => {
-    document.title = `${directoryTitle || (view === "vehicle-history" ? "Historial de unidad" : view === "trip-settlements" ? "Liquidaciones" : view === "trip-reviews" ? (role === "driver" && remoteEnabled() ? "Mis viajes" : "Revisiones") : view === "new-service" ? "Nuevo tipo de servicio" : catalogSection ? catalogPages[catalogSection].title : view === "requests" ? "Solicitudes de servicio" : view === "create" ? "Nueva orden" : "Órdenes de trabajo")} · Real Ejecutivo`;
-  }, [view, directoryTitle]);
+    document.title = `${pageTitle} · Real Ejecutivo`;
+  }, [pageTitle]);
 
   function update<K extends keyof OrderForm>(field: K, value: OrderForm[K]) {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -642,8 +766,119 @@ export default function Workbench({
     }
   };
 
+  type Page = typeof view;
+  function navigate(next: Page, focus = true) {
+    if (next === "orders" && view === "create") setModal("cancel");
+    else setView(next);
+    setFocusedOrderId(undefined);
+    setServiceOrigin(null);
+    setErrors([]);
+    setMessage("");
+    setMobileNav(false);
+    if (focus && !(next === "orders" && view === "create"))
+      requestAnimationFrame(() => {
+        document.getElementById("main-content")?.focus({ preventScroll: true });
+        if (window.scrollY > 0) window.scrollTo(0, 0);
+      });
+  }
+  type NavItem = readonly [Page, string, typeof BusFront];
+  const sections: { title: string; items: NavItem[] }[] = [
+    {
+      title: role === "admin" ? "Operación" : "Mi trabajo",
+      items: [
+        ...(role === "admin"
+          ? [["dashboard", "Resumen", LayoutDashboard] as const]
+          : []),
+        ...(role !== "warehouse"
+          ? [
+              [
+                "trip-reviews",
+                tripTitle,
+                role === "driver" ? BusFront : CheckCheck,
+              ] as const,
+              ["requests", "Solicitudes de servicio", MessageSquare] as const,
+            ]
+          : []),
+        ...(role === "driver" && remoteEnabled()
+          ? [["trip-settlements", "Liquidaciones", Wallet] as const]
+          : []),
+        ...(canManageWork || role === "warehouse"
+          ? [["orders", "Órdenes de trabajo", ClipboardList] as const]
+          : []),
+        ...(role === "warehouse"
+          ? [["materials", "Artículos de almacén", Package] as const]
+          : []),
+      ],
+    },
+    ...(role === "admin"
+      ? [
+          {
+            title: "Control y análisis",
+            items: [
+              ["admin-settlements", "Liquidaciones", Wallet],
+              ["fuel", "Combustible", Fuel],
+              ["margin", "Margen por destino", Route],
+            ] as NavItem[],
+          },
+        ]
+      : []),
+    ...(canManageWork
+      ? [
+          {
+            title: "Flota y catálogos",
+            items: (
+              [
+                ["vehicles", "Unidades", BusFront],
+                ["materials", "Artículos de almacén", Package],
+                ["services", "Tipos de servicio", Wrench],
+                ["reviews", "Tipos de revisión", CheckCheck],
+              ] as const
+            ).filter(([section]) => canSeeCatalog(section)),
+          },
+          {
+            title: "Directorio",
+            items: [
+              ["suppliers", "Proveedores", Package],
+              ["employees", "Personal del taller", Users],
+            ] as NavItem[],
+          },
+        ]
+      : []),
+  ];
+  const mobileTasks: NavItem[] =
+    role === "driver"
+      ? [
+          ["trip-reviews", "Viajes", BusFront],
+          ["trip-settlements", "Liquidaciones", Wallet],
+          ["requests", "Solicitudes", MessageSquare],
+        ]
+      : role === "mechanic"
+        ? [
+            ["trip-reviews", "Revisiones", CheckCheck],
+            ["orders", "Órdenes", ClipboardList],
+            ["requests", "Solicitudes", MessageSquare],
+          ]
+        : role === "warehouse"
+          ? [
+              ["materials", "Artículos", Package],
+              ["orders", "Órdenes", ClipboardList],
+            ]
+          : [];
+  function pageActive(page: Page) {
+    return (
+      view === page ||
+      (page === "orders" && view === "create") ||
+      (page === "vehicles" && view === "vehicle-history") ||
+      (page === "services" && view === "new-service")
+    );
+  }
+
   return (
-    <div className="app-shell visual-refresh" data-page={view}>
+    <div
+      className="app-shell visual-refresh"
+      data-page={view}
+      data-work-role={role}
+    >
       <a className="skip-link" href="#main-content">
         Saltar al contenido principal
       </a>
@@ -671,17 +906,15 @@ export default function Workbench({
           href="#"
           onClick={(event) => {
             event.preventDefault();
-            setView(role === "warehouse" ? "materials" : "requests");
-            setServiceOrigin(null);
-            setMobileNav(false);
+            navigate(home);
           }}
-          aria-label="Real Ejecutivo, solicitudes"
+          aria-label="Real Ejecutivo, inicio"
         >
           <span className="brand-symbol">
             <ArrowDownLeft size={31} strokeWidth={3} aria-hidden="true" />
           </span>
           <span>
-            REAL EJECUTIVO<small>CONTROL DE MANTENIMIENTO</small>
+            REAL EJECUTIVO<small>OPERACIÓN DE FLOTA</small>
           </span>
         </a>
         <div className="workspace">
@@ -689,150 +922,28 @@ export default function Workbench({
             <BusFront size={20} aria-hidden="true" />
           </span>
           <div>
-            Operación de flota<small>Real Ejecutivo</small>
+            {modeLabel}
+            <small>Espacio de trabajo</small>
           </div>
-          <ChevronDown size={15} aria-hidden="true" />
         </div>
-        <span className="nav-label">ESPACIO DE TRABAJO</span>
         <nav aria-label="Navegación principal">
-          {canManageWork && (
-            <>
-              <button
-                className={`nav-item ${view === "suppliers" ? "active" : ""}`}
-                aria-current={view === "suppliers" ? "page" : undefined}
-                onClick={() => {
-                  setView("suppliers");
-                  setMobileNav(false);
-                }}
-              >
-                <Package size={18} aria-hidden="true" /> Proveedores
-              </button>
-              <button
-                className={`nav-item ${view === "employees" ? "active" : ""}`}
-                aria-current={view === "employees" ? "page" : undefined}
-                onClick={() => {
-                  setView("employees");
-                  setMobileNav(false);
-                }}
-              >
-                <Users size={18} aria-hidden="true" /> Personal del taller
-              </button>
-            </>
-          )}
-          <span className="nav-item disabled" aria-disabled="true">
-            <LayoutDashboard size={18} aria-hidden="true" /> Resumen{" "}
-            <small>Próximamente</small>
-          </span>
-          {role !== "warehouse" && (
-            <button
-              className={`nav-item ${view === "requests" ? "active" : ""}`}
-              aria-current={view === "requests" ? "page" : undefined}
-              onClick={() => {
-                setView("requests");
-                setServiceOrigin(null);
-                setErrors([]);
-                setMobileNav(false);
-              }}
-            >
-              <MessageSquare size={18} aria-hidden="true" /> Solicitudes de
-              servicio{" "}
-            </button>
-          )}
-          {role !== "warehouse" && (
-            <button
-              className={`nav-item ${view === "trip-reviews" ? "active" : ""}`}
-              aria-current={view === "trip-reviews" ? "page" : undefined}
-              onClick={() => {
-                setServiceOrigin(null);
-                setView("trip-reviews");
-                setErrors([]);
-                setMessage("");
-                setMobileNav(false);
-              }}
-            >
-              <CheckCheck size={18} aria-hidden="true" />
-              {role === "driver" && remoteEnabled()
-                ? "Mis viajes"
-                : "Revisiones"}
-            </button>
-          )}
-          {role === "driver" && remoteEnabled() && (
-            <button
-              className={`nav-item ${view === "trip-settlements" ? "active" : ""}`}
-              aria-current={view === "trip-settlements" ? "page" : undefined}
-              onClick={() => {
-                setView("trip-settlements");
-                setErrors([]);
-                setMessage("");
-                setMobileNav(false);
-              }}
-            >
-              <ClipboardList size={18} aria-hidden="true" /> Liquidaciones
-            </button>
-          )}
-          {(canManageWork || role === "warehouse") && (
-            <button
-              className={`nav-item ${view === "orders" || view === "create" ? "active" : ""}`}
-              aria-current={
-                view === "orders" || view === "create" ? "page" : undefined
-              }
-              onClick={() => {
-                if (view === "create") setModal("cancel");
-                else setView("orders");
-                setFocusedOrderId(undefined);
-                setServiceOrigin(null);
-                setMobileNav(false);
-              }}
-            >
-              <ClipboardList size={18} aria-hidden="true" /> Órdenes de
-              trabajo{" "}
-            </button>
-          )}
-          {(canManageWork || role === "warehouse") &&
-            (
-              [
-                ["vehicles", "Unidades", BusFront],
-                ["materials", "Artículos de almacén", Package],
-                ["services", "Tipos de servicio", Wrench],
-                ["reviews", "Tipos de revisión", CheckCheck],
-              ] as const
-            )
-              .filter(([section]) => canSeeCatalog(section))
-              .map(([section, label, Icon]) => (
+          {sections.map(({ title, items }) => (
+            <div className="workspace-nav-group" key={title}>
+              <span className="nav-label">{title}</span>
+              {items.map(([page, label, Icon]) => (
                 <button
-                  className={`nav-item ${view === section ? "active" : ""}`}
-                  aria-current={view === section ? "page" : undefined}
-                  key={section}
-                  onClick={() => {
-                    setView(section);
-                    setServiceOrigin(null);
-                    setErrors([]);
-                    setMessage("");
-                    setMobileNav(false);
-                  }}
+                  type="button"
+                  key={page}
+                  className={`nav-item ${pageActive(page) ? "active" : ""}`}
+                  aria-current={pageActive(page) ? "page" : undefined}
+                  onClick={() => navigate(page)}
                 >
-                  <Icon size={18} aria-hidden="true" />
-                  {label}
+                  <Icon size={19} aria-hidden="true" /> {label}
                 </button>
               ))}
+            </div>
+          ))}
         </nav>
-        <div className="sidebar-note">
-          <span className="online-dot" /> Tu taller, en orden.
-          <p>
-            Más control. Menos tiempo
-            <br />
-            fuera de servicio.
-          </p>
-          <Wrench size={23} />
-        </div>
-        <div className="sidebar-bottom">
-          <span>
-            <CircleHelp size={17} /> Operación de mantenimiento
-          </span>
-          <span>
-            <Settings2 size={17} /> Datos en PostgreSQL
-          </span>
-        </div>
         <div className="profile">
           <span className="avatar">
             {user.name
@@ -861,27 +972,10 @@ export default function Workbench({
             >
               <Menu size={21} aria-hidden="true" />
             </button>
-            <Wrench size={16} aria-hidden="true" />
-            <span>Mantenimiento</span>
+            <PageIcon size={17} aria-hidden="true" />
+            <span>{modeLabel}</span>
             <ChevronRight size={13} aria-hidden="true" />
-            <strong>
-              {directoryTitle ||
-                (view === "vehicle-history"
-                  ? "Historial de unidad"
-                  : view === "trip-settlements"
-                    ? "Liquidaciones"
-                    : view === "trip-reviews"
-                      ? role === "driver" && remoteEnabled()
-                        ? "Mis viajes"
-                        : "Revisiones"
-                      : view === "new-service"
-                        ? "Nuevo tipo de servicio"
-                        : catalogSection
-                          ? catalogPages[catalogSection].title
-                          : view === "requests"
-                            ? "Solicitudes de servicio"
-                            : "Órdenes de trabajo")}
-            </strong>
+            <strong>{pageTitle}</strong>
           </div>
           <div className="topbar-actions">
             <span className="signed-in-user">
@@ -893,9 +987,11 @@ export default function Workbench({
               className="button secondary logout-button"
               onClick={() => void onLogout()}
               disabled={signingOut}
+              aria-label={signingOut ? "Saliendo…" : "Cerrar sesión"}
+              title="Cerrar sesión"
             >
               <LogOut size={15} aria-hidden="true" />
-              {signingOut ? "Saliendo…" : "Cerrar sesión"}
+              <span>{signingOut ? "Saliendo…" : "Cerrar sesión"}</span>
             </button>
             <span className="demo-tag">
               <span /> ENTORNO DEMO
@@ -910,69 +1006,38 @@ export default function Workbench({
           )}
           <div className="page-heading">
             <div>
-              <div className="eyebrow">
-                {role === "driver" && remoteEnabled()
-                  ? "OPERACIÓN DEL CHOFER"
-                  : "GESTIÓN DEL TALLER"}
-              </div>
-              <h1>
-                {directoryTitle ||
-                  (view === "vehicle-history"
-                    ? "Historial completo de la unidad"
-                    : view === "trip-settlements"
-                      ? "Liquidaciones"
-                      : view === "trip-reviews"
-                        ? role === "driver" && remoteEnabled()
-                          ? "Mis viajes"
-                          : "Revisiones"
-                        : view === "new-service"
-                          ? "Nuevo tipo de servicio"
-                          : catalogSection
-                            ? catalogPages[catalogSection].title
-                            : view === "requests"
-                              ? role === "driver"
-                                ? "Solicitar un servicio"
-                                : "Solicitudes de servicio"
-                              : view === "create"
-                                ? "Nueva orden de mantenimiento"
-                                : "Órdenes de trabajo")}
-              </h1>
+              <div className="eyebrow">{modeLabel}</div>
+              <h1>{pageTitle}</h1>
               <p>
-                {directoryTitle
-                  ? "Directorio del taller, sin cuentas de acceso para responsables."
-                  : view === "vehicle-history"
-                    ? "Servicios, revisiones, golpes, incidencias y costos registrados."
-                    : view === "trip-settlements"
-                      ? "Captura y consulta tus liquidaciones por viaje."
-                      : view === "trip-reviews"
-                        ? "Un caso por viaje: captura pre y post trip, revisión y cierre con historial."
-                        : view === "new-service"
-                          ? "Crea el servicio que falta sin perder la orden en la que estabas trabajando."
-                          : catalogSection
-                            ? catalogPages[catalogSection].description
-                            : view === "requests"
-                              ? role === "driver"
-                                ? "Reporta lo que necesita atención. El mecánico revisará tu solicitud."
-                                : "Del reporte del chofer a una decisión clara para el taller."
-                              : view === "create"
-                                ? "Planifica el trabajo y prepara todo lo que tu equipo necesita."
-                                : "El trabajo del taller, organizado por unidad."}
+                {report?.[1] ??
+                  (directoryTitle
+                    ? "Consulta los contactos y responsables de los trabajos."
+                    : view === "vehicle-history"
+                      ? "Servicios, revisiones, golpes, incidencias y costos."
+                      : view === "trip-settlements"
+                        ? "Revisa lo pendiente y las liquidaciones que ya enviaste."
+                        : view === "trip-reviews"
+                          ? role === "driver"
+                            ? "Sigue los pasos de tu viaje, desde la salida hasta la liquidación."
+                            : "Revisa lo que reportó el chofer y lo que necesita tu flota."
+                          : view === "new-service"
+                            ? "Crea el servicio sin perder la orden en la que estás trabajando."
+                            : catalogSection
+                              ? catalogPages[catalogSection].description
+                              : view === "requests"
+                                ? role === "driver"
+                                  ? "Reporta una falla o solicita apoyo del taller."
+                                  : "Revisa los reportes y decide cuáles requieren una orden."
+                                : view === "create"
+                                  ? "Elige la unidad, el responsable y el trabajo a realizar."
+                                  : role === "warehouse"
+                                    ? "Consulta las órdenes que piden piezas y registra entregas o devoluciones."
+                                    : "Consulta y da seguimiento al trabajo por unidad.")}
               </p>
             </div>
             <span className="heading-icon" aria-hidden="true">
-              <ClipboardList size={28} strokeWidth={1.4} />
+              <PageIcon size={30} strokeWidth={1.7} />
             </span>
-          </div>
-          <div className="demo-banner">
-            <span className="demo-banner-icon">
-              <Eye size={16} />
-            </span>
-            <p>
-              <strong>Sesión autenticada.</strong> La operación se guarda en el
-              servidor. Recarga los datos compartidos para consultar cambios de
-              otros usuarios. MVP en pruebas; no usar aún como sistema
-              definitivo.
-            </p>
           </div>
           {message && (
             <div className="notice success" role="status">
@@ -999,7 +1064,60 @@ export default function Workbench({
               {initialWorkbench.error}
             </div>
           )}
-          {(view === "suppliers" || view === "employees") && canManageWork ? (
+          {view === "dashboard" && role === "admin" ? (
+            <>
+              {remoteEnabled() && (
+                <div className="dashboard-freshness">
+                  <span>
+                    Última consulta:{" "}
+                    {lastRefresh.toLocaleTimeString("es-MX", {
+                      hour: "numeric",
+                      minute: "2-digit",
+                      timeZone: "America/Tijuana",
+                    })}{" "}
+                    (Tijuana)
+                  </span>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => void refreshDashboard()}
+                    disabled={refreshing}
+                  >
+                    {refreshing ? "Actualizando…" : "Actualizar resumen"}
+                  </button>
+                  {refreshNotice && <span role="status">{refreshNotice}</span>}
+                  {refreshError && (
+                    <p className="notice error" role="alert">
+                      {refreshError}
+                    </p>
+                  )}
+                </div>
+              )}
+              <AdminDashboard
+                catalogs={catalogData}
+                data={workbench}
+                trips={loadTripCases()}
+                onOpen={navigate}
+                onUnit={(id) => {
+                  setVehicleId(id);
+                  navigate("vehicle-history");
+                }}
+              />
+            </>
+          ) : (view === "fuel" ||
+              view === "margin" ||
+              view === "admin-settlements") &&
+            role === "admin" ? (
+            <TripReviews
+              key={view}
+              user={user}
+              vehicles={buses}
+              templates={catalogData.reviews}
+              report={view}
+              onlySettlements={view === "admin-settlements"}
+            />
+          ) : (view === "suppliers" || view === "employees") &&
+            canManageWork ? (
             <WorkshopDirectory
               kind={view === "suppliers" ? "supplier" : "employee"}
               user={user}
@@ -1031,20 +1149,66 @@ export default function Workbench({
             />
           ) : view === "trip-reviews" && role !== "warehouse" ? (
             <>
-              {canManageWork && remoteEnabled() && <MaintenancePriorities catalogs={catalogData} data={workbench} trips={loadTripCases()} onOpen={(id) => { setVehicleId(id); setView("vehicle-history"); }} />}
-              {role === "mechanic" && (
-                <PeriodicReviews
+              {role === "mechanic" && remoteEnabled() && (
+                <div
+                  className="workshop-switch request-filters"
+                  role="group"
+                  aria-label="Tipo de revisión"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={workshopReview === "trips"}
+                    className={workshopReview === "trips" ? "selected" : ""}
+                    onClick={() => setWorkshopReview("trips")}
+                  >
+                    <CheckCheck size={18} aria-hidden="true" /> Regresos de
+                    viaje
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={workshopReview === "preventive"}
+                    className={
+                      workshopReview === "preventive" ? "selected" : ""
+                    }
+                    onClick={() => setWorkshopReview("preventive")}
+                  >
+                    <Wrench size={18} aria-hidden="true" /> Revisiones
+                    periódicas
+                  </button>
+                </div>
+              )}
+              {role === "mechanic" &&
+                (!remoteEnabled() || workshopReview === "preventive") && (
+                  <>
+                    {remoteEnabled() && (
+                      <MaintenancePriorities
+                        catalogs={catalogData}
+                        data={workbench}
+                        trips={loadTripCases()}
+                        onOpen={(id) => {
+                          setVehicleId(id);
+                          navigate("vehicle-history");
+                        }}
+                      />
+                    )}
+                    <PeriodicReviews
+                      user={user}
+                      data={workbench}
+                      catalogs={catalogData}
+                      onCommit={commitWorkbench}
+                    />
+                  </>
+                )}
+              {(role !== "mechanic" ||
+                !remoteEnabled() ||
+                workshopReview === "trips") && (
+                <TripReviews
                   user={user}
-                  data={workbench}
-                  catalogs={catalogData}
-                  onCommit={commitWorkbench}
+                  vehicles={buses}
+                  templates={catalogData.reviews}
+                  report="reviews"
                 />
               )}
-              <TripReviews
-                user={user}
-                vehicles={buses}
-                templates={catalogData.reviews}
-              />
             </>
           ) : view === "new-service" && canManageWork && serviceOrigin ? (
             <ServiceCreationPage
@@ -1059,7 +1223,20 @@ export default function Workbench({
           ) : catalogSection && canSeeCatalog(catalogSection) ? (
             <>
               {user.role === "ADMIN" && catalogSection === "vehicles" && (
-                <CirculationSummary vehicles={buses} data={workbench} />
+                <>
+                  <CirculationSummary vehicles={buses} data={workbench} />
+                  {remoteEnabled() && (
+                    <MaintenancePriorities
+                      catalogs={catalogData}
+                      data={workbench}
+                      trips={loadTripCases()}
+                      onOpen={(id) => {
+                        setVehicleId(id);
+                        navigate("vehicle-history");
+                      }}
+                    />
+                  )}
+                </>
               )}
               {catalogSection === "vehicles" && (
                 <UnitAvailability
@@ -1071,7 +1248,13 @@ export default function Workbench({
                   }}
                 />
               )}
-              {catalogSection === "materials" && (role === "warehouse" || role === "admin") && <WarehousePriorities catalogs={catalogData} data={workbench} />}
+              {catalogSection === "materials" &&
+                (role === "warehouse" || role === "admin") && (
+                  <WarehousePriorities
+                    catalogs={catalogData}
+                    data={workbench}
+                  />
+                )}
               <CatalogManager
                 key={catalogSection}
                 section={catalogSection}
@@ -1893,12 +2076,29 @@ export default function Workbench({
           )}
           <div className="page-bottom">
             <span>
-              REAL EJECUTIVO <span> / </span> Mantenimiento de flota
+              REAL EJECUTIVO <span> / </span> Operación de flota
             </span>
-            <span>Hecho para mantenerte en movimiento.</span>
+            <span>Versión piloto · Operación en pruebas</span>
           </div>
         </main>
       </div>
+
+      {!mobileNav && remoteEnabled() && mobileTasks.length > 0 && (
+        <nav className="mobile-task-nav" aria-label="Accesos rápidos">
+          {mobileTasks.map(([page, label, Icon]) => (
+            <button
+              key={page}
+              type="button"
+              aria-label={`Ir a ${label.toLocaleLowerCase("es-MX")}`}
+              onClick={() => navigate(page)}
+              aria-current={pageActive(page) ? "page" : undefined}
+            >
+              <Icon size={21} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
 
       {orderPicker && (
         <MaterialPicker

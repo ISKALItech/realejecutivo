@@ -6,6 +6,7 @@ import {
   type FuelInput,
   type FuelReviewStatus,
 } from "../../../shared/src/trip-fuel";
+import { reportWindow, type ReportPeriod } from "../report-dates";
 import type { TripCase } from "../trip-reviews";
 
 const pesos = new Intl.NumberFormat("es-MX", {
@@ -170,8 +171,12 @@ export function FuelCapture({
 export function TripFuelLedger({
   trip,
   onReview,
+  focusedLoad,
+  reviewError,
 }: {
   trip: TripCase;
+  focusedLoad?: string;
+  reviewError?: string;
   onReview?: (
     id: string,
     status: FuelReviewStatus,
@@ -180,12 +185,18 @@ export function TripFuelLedger({
   ) => Promise<boolean>;
 }) {
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState("");
   if (!trip.fuelLoads?.length) return null;
   return (
     <section className="trip-inspection-detail">
       <h3>Cargas registradas durante el viaje</h3>
       {trip.fuelLoads.map((row) => (
-        <div className="trip-inspection-detail" key={row.id}>
+        <div
+          className={`trip-inspection-detail ${focusedLoad === row.id ? "target-fuel" : ""}`}
+          key={row.id}
+          id={`trip-fuel-${row.id}`}
+          tabIndex={-1}
+        >
           <strong>
             {row.station} · {row.fuelType === "diesel" ? "Diésel" : "Gasolina"}{" "}
             · {money(row.cents)}
@@ -214,6 +225,11 @@ export function TripFuelLedger({
               {inTijuana.format(new Date(row.review.at))}
             </small>
           )}
+          {reviewError && editing === row.id && (
+            <p className="notice error" role="alert">
+              {reviewError}
+            </p>
+          )}
           {onReview && row.review?.status !== "void" && (
             <form
               onSubmit={async (e) => {
@@ -222,6 +238,7 @@ export function TripFuelLedger({
                 const f = new FormData(e.currentTarget);
                 const status = f.get("status") as FuelReviewStatus;
                 if (!status) return;
+                setEditing(row.id);
                 setBusy(true);
                 try {
                   await onReview(
@@ -320,17 +337,17 @@ export function RouteMarginOverview({
   cases,
   cycles,
   onOpen,
+  expanded,
 }: {
   cases: TripCase[];
   cycles: FuelCycle[];
   onOpen: (id: string) => void;
+  expanded?: boolean;
 }) {
-  const [period, setPeriod] = useState("30");
-  const cutoff = Date.now() - Number(period) * 86_400_000;
+  const [period, setPeriod] = useState<ReportPeriod>("30");
+  const { includes } = reportWindow(period);
   const settled = cases.filter(
-    (t) =>
-      t.settlement &&
-      (period === "0" || Date.parse(t.settlement.submittedAt) >= cutoff),
+    (t) => t.settlement && includes(t.settlement.submittedAt),
   );
   const groups = new Map<
     string,
@@ -365,16 +382,19 @@ export function RouteMarginOverview({
     groups.set(key, group);
   }
   return (
-    <details className="card trip-case-list">
+    <details className="card trip-case-list" open={expanded || undefined}>
       <summary>
         <strong>Inteligencia comercial · margen directo por destino</strong>
       </summary>
       <label className="field">
         Fecha de liquidación
-        <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+        <select
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as ReportPeriod)}
+        >
           <option value="30">Últimos 30 días</option>
           <option value="90">Últimos 90 días</option>
-          <option value="0">Todo el historial</option>
+          <option value="all">Todo el historial</option>
         </select>
       </label>
       <p>
@@ -388,20 +408,36 @@ export function RouteMarginOverview({
           (a, b) => b.trips - a.trips || a.label.localeCompare(b.label, "es"),
         )
         .map((g) => (
-          <p key={g.label}>
-            <strong>{g.label}</strong> · {g.measured}/{g.trips} viajes medidos ·{" "}
-            {g.measured
-              ? `${money(g.margin)} (${((g.margin / g.income) * 100).toFixed(1)}%) en los viajes medidos`
-              : "Margen pendiente"}{" "}
-            ·{" "}
+          <article className="report-row report-margin" key={g.label}>
+            <div>
+              <strong>{g.label}</strong>
+              <small>
+                {g.measured} de {g.trips} viajes medidos
+              </small>
+            </div>
+            <div>
+              <strong>
+                {g.measured ? money(g.margin) : "Margen pendiente"}
+              </strong>
+              <small>
+                {g.measured && g.income
+                  ? `${((g.margin / g.income) * 100).toFixed(1)}% en los viajes medidos`
+                  : "Sin cobertura completa"}
+              </small>
+            </div>
+            <progress
+              aria-label={`Cobertura de ${g.label}`}
+              value={g.measured}
+              max={g.trips}
+            />
             <button
-              className="text-button"
+              className="button secondary"
               type="button"
               onClick={() => onOpen(g.example.id)}
             >
               Ver un viaje
             </button>
-          </p>
+          </article>
         ))}
     </details>
   );
@@ -414,13 +450,28 @@ export function FuelOverview({
 }: {
   cases: TripCase[];
   cycles: FuelCycle[];
-  onOpen: (id: string) => void;
+  onOpen: (id: string, loadId: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "receipt" | "observed">("all");
+  const [limit, setLimit] = useState(12);
   const pending = cases.flatMap((t) =>
     (t.fuelLoads ?? [])
       .filter((v) => !v.review || v.review.status === "observed")
       .map((v) => ({ trip: t, row: v })),
   );
+  const matching = pending
+    .filter(
+      ({ trip, row }) =>
+        `${trip.fleetNumber} ${trip.number} ${row.station} ${fuelReceipt(row)}`
+          .toLocaleLowerCase("es-MX")
+          .includes(query.toLocaleLowerCase("es-MX").trim()) &&
+        (status === "all" ||
+          (status === "observed"
+            ? row.review?.status === "observed"
+            : !fuelReceipt(row))),
+    )
+    .sort((a, b) => b.row.fueledAt.localeCompare(a.row.fueledAt));
   const latest = [...cycles]
     .sort((a, b) => b.endedAt.localeCompare(a.endedAt))
     .filter(
@@ -438,34 +489,99 @@ export function FuelOverview({
         {pending.length} cargas sin conciliar ·{" "}
         {pending.filter((v) => !fuelReceipt(v.row)).length} sin folio
       </p>
-      {pending.slice(0, 8).map(({ trip, row }) => (
-        <p key={row.id}>
+      <div className="field-grid dashboard-search">
+        <label className="field">
+          Buscar carga
+          <input
+            type="search"
+            placeholder="Unidad, estación o folio"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(12);
+            }}
+          />
+        </label>
+        <label className="field">
+          Estado de conciliación
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as typeof status);
+              setLimit(12);
+            }}
+          >
+            <option value="all">Todas por conciliar</option>
+            <option value="receipt">Sin folio</option>
+            <option value="observed">Observadas</option>
+          </select>
+        </label>
+      </div>
+      {matching.length === 0 && (
+        <p>No hay cargas por conciliar con estos filtros.</p>
+      )}
+      {matching.slice(0, limit).map(({ trip, row }) => (
+        <article className="report-row" key={row.id}>
+          <div>
+            <strong>
+              {trip.fleetNumber} · {row.station}
+            </strong>
+            <small>
+              {trip.number} · {inTijuana.format(new Date(row.fueledAt))} ·
+              Folio: {fuelReceipt(row) || "Sin folio"}
+              {row.review?.status === "observed" && " · Observada"}
+            </small>
+          </div>
+          <div>
+            <strong>{money(row.cents)}</strong>
+            <small>{number.format(row.liters)} L</small>
+          </div>
           <button
             type="button"
-            className="text-button"
-            onClick={() => onOpen(trip.id)}
+            className="button secondary"
+            onClick={() => onOpen(trip.id, row.id)}
           >
-            {trip.fleetNumber} · {trip.number} · {row.station} ·{" "}
-            {money(row.cents)}
+            Revisar carga
+            <span className="visually-hidden">
+              {" "}
+              {trip.fleetNumber} {row.station} {fuelReceipt(row)}
+            </span>
           </button>
-        </p>
+        </article>
       ))}
-      {pending.length > 8 && (
-        <small>
-          Se muestran 8 cargas. Consulta los demás viajes en «Todos».
-        </small>
+      {matching.length > limit && (
+        <button
+          className="button secondary"
+          type="button"
+          onClick={() => setLimit((n) => n + 12)}
+        >
+          Mostrar más cargas ({matching.length - limit})
+        </button>
       )}
-      <h3>Rendimiento de tanque lleno a tanque lleno</h3>
+      <h3 className="report-heading">
+        Rendimiento de tanque lleno a tanque lleno
+      </h3>
       {!latest.length && <p>Aún no hay ciclos completos conciliados.</p>}
       {latest.map((v) => (
-        <p key={v.vehicleId}>
-          <strong>
-            {cases.find((t) => t.busId === v.vehicleId)?.fleetNumber}
-          </strong>{" "}
-          · {number.format(v.km)} km · {number.format(v.liters)} L ·{" "}
-          {number.format(v.km / v.liters)} km/L · {money(v.cents / v.km)}/km ·{" "}
-          {inTijuana.format(new Date(v.endedAt))}
-        </p>
+        <article className="report-row" key={v.vehicleId}>
+          <div>
+            <strong>
+              {cases.find((t) => t.busId === v.vehicleId)?.fleetNumber ??
+                v.vehicleId}
+            </strong>
+            <small>
+              {v.fuelType === "diesel" ? "Diésel" : "Gasolina"} ·{" "}
+              {inTijuana.format(new Date(v.endedAt))}
+            </small>
+          </div>
+          <div>
+            <strong>{number.format(v.km / v.liters)} km/L</strong>
+            <small>
+              {number.format(v.km)} km · {number.format(v.liters)} L ·{" "}
+              {money(v.cents / v.km)}/km
+            </small>
+          </div>
+        </article>
       ))}
     </section>
   );

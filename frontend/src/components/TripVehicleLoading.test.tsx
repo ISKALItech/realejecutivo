@@ -109,7 +109,7 @@ test("abrir un caso carga ambas categorías y crea el viaje de una Sprinter con 
     detail: { destination: "Mexicali", folio: "" },
   });
   expect(
-    await screen.findByRole("button", { name: /Realizar pre trip/ }),
+    await screen.findByRole("button", { name: /Revisar antes de salir/ }),
   ).toBeInTheDocument();
 });
 

@@ -62,19 +62,18 @@ export function Login({
             <ArrowDownLeft size={31} strokeWidth={3} aria-hidden="true" />
           </span>
           <span>
-            REAL EJECUTIVO<small>CONTROL DE MANTENIMIENTO</small>
+            REAL EJECUTIVO<small>OPERACIÓN DE FLOTA</small>
           </span>
         </a>
         <div className="login-story-content">
-          <span className="eyebrow">EL TALLER, CONECTADO</span>
+          <span className="eyebrow">VIAJES · TALLER · ALMACÉN</span>
           <h1>
             Cuidamos cada unidad.
             <br />
             <em>Seguimos en movimiento.</em>
           </h1>
           <p>
-            Un solo espacio para organizar el mantenimiento, comunicar lo que
-            necesita atención y preparar el trabajo de tu equipo.
+            Consulta tus viajes, reporta una falla o revisa los pendientes de tu área.
           </p>
           <div className="login-fleet" aria-hidden="true">
             <BusFront size={108} strokeWidth={0.8} />
@@ -84,7 +83,7 @@ export function Login({
             <span>
               <ShieldCheck size={18} aria-hidden="true" /> Acceso por usuario y rol
             </span>
-            <span>Real Ejecutivo · Mantenimiento de flota</span>
+            <span>Real Ejecutivo · Operación de flota</span>
           </div>
         </div>
       </aside>
@@ -96,7 +95,7 @@ export function Login({
           <div className="eyebrow">BIENVENIDO A TU ESPACIO</div>
           <h2>Inicia sesión</h2>
           <p className="login-description">
-            Accede con el usuario asignado para tu operación.
+            Usa el usuario y la contraseña que te asignaron.
           </p>
           <form onSubmit={submit} noValidate aria-busy={pending}>
             {(error || initialError) && (

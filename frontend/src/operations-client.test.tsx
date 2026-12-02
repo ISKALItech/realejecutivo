@@ -82,7 +82,7 @@ test("loads and saves through the API even when browser storage is unavailable",
     <OperationsWorkspace user={testUsers.admin} onLogout={async () => {}} />,
   );
   await screen.findByRole("heading", {
-    name: "Solicitudes de servicio",
+    name: "Resumen de operación",
     level: 1,
   });
   await user.click(screen.getByRole("button", { name: "Unidades" }));
@@ -110,7 +110,7 @@ test("a failed save leaves the form open and does not mutate the memory snapshot
     <OperationsWorkspace user={testUsers.admin} onLogout={async () => {}} />,
   );
   await screen.findByRole("heading", {
-    name: "Solicitudes de servicio",
+    name: "Resumen de operación",
     level: 1,
   });
   await user.click(screen.getByRole("button", { name: "Unidades" }));
@@ -154,4 +154,30 @@ test("stale saves are rejected and a fresh session recovers the draft from the s
   ).rejects.toThrow("Recarga");
   expect(currentSnapshot()).toBe(before);
   expect(server.draft?.reason).toBe("Borrador privado");
+});
+
+test("refreshing the admin dashboard keeps its date filter and last data if the server fails", async () => {
+  const user = userEvent.setup();
+  render(
+    <OperationsWorkspace user={testUsers.admin} onLogout={async () => {}} />,
+  );
+  await screen.findByRole("heading", {
+    name: "Resumen de operación",
+    level: 1,
+  });
+  const period = screen.getByRole("combobox", { name: "Periodo del reporte" });
+  await user.selectOptions(period, "90");
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Sin red"));
+  await user.click(screen.getByRole("button", { name: "Actualizar resumen" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Sigues viendo el último resumen cargado.",
+  );
+  expect(period).toHaveValue("90");
+  expect(
+    screen.getByRole("heading", { name: "Circulación de la flota" }),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Actualizar resumen" }));
+  expect(await screen.findByText("Resumen actualizado.")).toBeInTheDocument();
+  expect(period).toHaveValue("90");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

@@ -32,6 +32,10 @@ Tokens semánticos `--re-*` en `frontend/src/styles.css`. `frontend/src/styles/h
 
 El diseño no modifica autorización, validaciones, persistencia, intervalos, cantidades, inventario ni estados de órdenes o revisiones. No agrega contadores a los menús o categorías donde se retiraron.
 
+## Iteración 04: operación por rol
+
+`frontend/src/styles/role-experience.css` organiza accesos por perfil, botones rápidos en móvil y tarjetas de trabajo. El resumen y las barras de Administración muestran datos reales de la proyección operativa; su etiqueta textual siempre acompaña al gráfico. Chofer ve progreso de tareas y Taller un selector de Regresos/Preventivos, sin crear nuevas autorizaciones. Ver [reglas de presentación y cálculo](../../docs/diseno/iteracion-04-operacion-por-rol.md).
+
 ## Próximas etapas
 
 1. Navegación común, Solicitudes y acceso: aplicados.

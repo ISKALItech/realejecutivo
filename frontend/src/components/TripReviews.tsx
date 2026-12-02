@@ -8,6 +8,9 @@ import {
   Eye,
   Plus,
   ShieldCheck,
+  Route,
+  Wallet,
+  Fuel,
 } from "lucide-react";
 import type { AuthUser } from "../auth";
 import type { ReviewType } from "../catalogs";
@@ -35,7 +38,13 @@ import {
   inspectionTemplate,
 } from "../../../shared/src/trip-check-in";
 import { remoteEnabled, startOperations } from "../operations-client";
-import { FuelCapture, FuelOverview, RouteMarginOverview, TripFuelLedger, TripMargin } from "./TripFuel";
+import {
+  FuelCapture,
+  FuelOverview,
+  RouteMarginOverview,
+  TripFuelLedger,
+  TripMargin,
+} from "./TripFuel";
 import { verifiedFuelCycles } from "../../../shared/src/trip-fuel";
 import { Modal } from "./Modal";
 import { TripIncidents } from "./TripIncidents";
@@ -47,11 +56,13 @@ export function TripReviews({
   vehicles,
   templates,
   onlySettlements = false,
+  report,
 }: {
   user: AuthUser;
   vehicles: Vehicle[];
   templates: ReviewType[];
   onlySettlements?: boolean;
+  report?: "reviews" | "fuel" | "margin" | "admin-settlements";
 }) {
   const driverPortal = user.role === "DRIVER" && remoteEnabled();
   const canSeeSettlement = user.role === "DRIVER" || user.role === "ADMIN";
@@ -74,9 +85,26 @@ export function TripReviews({
   const [filter, setFilter] = useState<"open" | "pending" | "closed" | "all">(
     canCloseTrip(user) ? "pending" : "open",
   );
+  const [settlementFilter, setSettlementFilter] = useState<
+    "all" | "pending" | "sent"
+  >(
+    report === "admin-settlements" &&
+      cases.some((t) => t.pre && t.post && !t.settlement)
+      ? "pending"
+      : "all",
+  );
+  const [search, setSearch] = useState("");
+  const showFuel =
+    user.role === "ADMIN" && remoteEnabled() && (!report || report === "fuel");
+  const showMargin =
+    user.role === "ADMIN" &&
+    remoteEnabled() &&
+    (!report || report === "margin");
+  const summaryOnly = report === "fuel" || report === "margin";
   const [dialog, setDialog] = useState<{
     kind: "start" | "pre" | "post" | "detail" | "settle" | "fuel";
     id?: string;
+    loadId?: string;
   } | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [tripVehicles, setTripVehicles] = useState(vehicles);
@@ -126,23 +154,42 @@ export function TripReviews({
   const own = cases.filter(
     (item) => canCloseTrip(user) || item.driverId === user.id,
   );
-  const visible = own.filter((item) =>
-    onlySettlements
-      ? Boolean(item.pre && item.post)
-      : filter === "all" ||
-        (filter === "closed"
-          ? Boolean(item.closedAt)
-          : filter === "pending"
-            ? !item.closedAt && Boolean(item.pre && item.post)
-            : !item.closedAt && !(item.pre && item.post)),
-  );
-  function open(kind: NonNullable<typeof dialog>["kind"], id?: string) {
+  const visible = own
+    .filter((item) =>
+      onlySettlements
+        ? Boolean(item.pre && item.post) &&
+          (settlementFilter === "all" ||
+            (settlementFilter === "sent"
+              ? !!item.settlement
+              : !item.settlement))
+        : filter === "all" ||
+          (filter === "closed"
+            ? Boolean(item.closedAt)
+            : filter === "pending"
+              ? !item.closedAt && Boolean(item.pre && item.post)
+              : !item.closedAt && !(item.pre && item.post)),
+    )
+    .filter((item) =>
+      `${item.fleetNumber} ${item.detail?.destination ?? ""} ${item.driverName} ${item.detail?.folio ?? ""} ${item.number}`
+        .toLocaleLowerCase("es-MX")
+        .includes(search.trim().toLocaleLowerCase("es-MX")),
+    )
+    .sort(
+      (a, b) =>
+        b.departureDate.localeCompare(a.departureDate) ||
+        b.createdAt.localeCompare(a.createdAt),
+    );
+  function open(
+    kind: NonNullable<typeof dialog>["kind"],
+    id?: string,
+    loadId?: string,
+  ) {
     if (kind === "start") {
       setStartVehicleId("");
       setVehicleError("");
       setLoadingVehicles(remoteEnabled());
     }
-    setDialog({ kind, id });
+    setDialog({ kind, id, loadId });
     setDialogError("");
   }
   async function commit(
@@ -192,7 +239,7 @@ export function TripReviews({
             tripVehicles,
           ),
         driverPortal
-          ? "Viaje iniciado. Continúa con Pre trip."
+          ? "Viaje iniciado. Ahora revisa la unidad antes de salir."
           : "Caso iniciado. Completa pre y post trip para enviarlo a revisión.",
       )
     )
@@ -211,185 +258,326 @@ export function TripReviews({
           {message}
         </div>
       )}
-      {user.role === "ADMIN" && remoteEnabled() && <FuelOverview cases={cases} cycles={cycles} onOpen={(id) => open("detail", id)} />}
-      {user.role === "ADMIN" && remoteEnabled() && <RouteMarginOverview cases={cases} cycles={cycles} onOpen={(id) => open("detail", id)} />}
-      <section className="card trip-case-list">
-        <div className="section-heading">
-          <div>
-            <h2>
-              {onlySettlements
-                ? "Mis liquidaciones"
-                : driverPortal
-                  ? "Mis viajes"
-                  : "Casos de revisión de viaje"}{" "}
-              <span className="count-pill">{own.length}</span>
-            </h2>
-            <p>
-              {onlySettlements
-                ? "Envíos y pendientes por viaje."
-                : driverPortal
-                  ? "Iniciar viaje → Pre trip → Post trip → Liquidación."
-                  : "Pre trip + post trip → revisión del mecánico o admin → Cierre de caso."}
-            </p>
-          </div>
-          {user.role === "DRIVER" && !onlySettlements && (
-            <button className="button primary" onClick={() => open("start")}>
-              <Plus size={16} />
-              {driverPortal ? "Iniciar viaje" : "Iniciar caso de revisión"}
-            </button>
+      {showFuel && (
+        <FuelOverview
+          cases={cases}
+          cycles={cycles}
+          onOpen={(id, loadId) => open("detail", id, loadId)}
+        />
+      )}
+      {showMargin && (
+        <RouteMarginOverview
+          expanded={report === "margin"}
+          cases={cases}
+          cycles={cycles}
+          onOpen={(id) => open("detail", id)}
+        />
+      )}
+      {!summaryOnly && (
+        <section
+          className={`card trip-case-list ${driverPortal && own.length && !onlySettlements ? "active-trip-work" : ""}`}
+        >
+          {driverPortal && !onlySettlements && own.length === 0 && (
+            <div className="trip-quick-intro">
+              <span className="task-symbol">
+                <Route aria-hidden="true" size={26} />
+              </span>
+              <div>
+                <strong>Tu viaje, paso a paso</strong>
+                <p>
+                  Revisa la unidad antes de salir. Registra el combustible
+                  durante la ruta. Al volver, revisa la unidad y envía tu
+                  liquidación.
+                </p>
+              </div>
+            </div>
           )}
-        </div>
-        {!onlySettlements && (
-          <div
-            className="request-filters"
-            role="group"
-            aria-label="Filtrar casos de revisión"
-          >
-            {(
-              [
-                ["open", "En captura"],
-                ["pending", "Pendientes de revisión"],
-                ["closed", "Cierre de caso"],
-                ["all", "Todos"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                type="button"
-                key={value}
-                aria-pressed={filter === value}
-                className={filter === value ? "selected" : ""}
-                onClick={() => setFilter(value)}
-              >
-                {label}
+          <div className="section-heading">
+            <div>
+              <h2>
+                {onlySettlements
+                  ? report === "admin-settlements"
+                    ? "Por viaje"
+                    : "Mis liquidaciones"
+                  : driverPortal
+                    ? "Viajes registrados"
+                    : "Casos de revisión de viaje"}{" "}
+                <span className="count-pill">{own.length}</span>
+              </h2>
+              <p>
+                {onlySettlements
+                  ? "Envíos y pendientes por viaje."
+                  : driverPortal
+                    ? null
+                    : "Revisa el regreso y aprueba el Post trip. Esto no libera la unidad para circular."}
+              </p>
+            </div>
+            {user.role === "DRIVER" && !onlySettlements && (
+              <button className="button primary" onClick={() => open("start")}>
+                <Plus size={16} />
+                {driverPortal ? "Iniciar viaje" : "Iniciar caso de revisión"}
               </button>
-            ))}
+            )}
           </div>
-        )}
-        {!visible.length ? (
-          <div className="empty-state">
-            <span className="empty-state-icon" aria-hidden="true">
-              <ClipboardCheck size={32} />
-            </span>
-            <h3>
-              {onlySettlements
-                ? "Sin viajes con Post trip registrado"
-                : "Sin casos en este estado"}
-            </h3>
+          {(report === "admin-settlements" ||
+            (report === "reviews" && canCloseTrip(user))) && (
+            <label className="field dashboard-search">
+              Buscar por unidad, chofer, destino o folio
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Ej. BUS015 o Tijuana"
+              />
+            </label>
+          )}
+          {onlySettlements && (
+            <div
+              className="request-filters"
+              role="group"
+              aria-label="Filtrar liquidaciones"
+            >
+              {(
+                [
+                  ["all", "Todas"],
+                  ["pending", "Por capturar"],
+                  ["sent", "Enviadas"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  className={settlementFilter === value ? "selected" : ""}
+                  aria-pressed={settlementFilter === value}
+                  onClick={() => setSettlementFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!onlySettlements && (
+            <div
+              className="request-filters"
+              role="group"
+              aria-label="Filtrar casos de revisión"
+            >
+              {(
+                [
+                  ["open", driverPortal ? "En curso" : "En captura"],
+                  [
+                    "pending",
+                    driverPortal ? "Con Taller" : "Pendientes de revisión",
+                  ],
+                  ["closed", driverPortal ? "Aprobados" : "Cierre de caso"],
+                  ["all", "Todos"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={filter === value}
+                  className={filter === value ? "selected" : ""}
+                  onClick={() => setFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!visible.length ? (
+            <div className="empty-state">
+              <span className="empty-state-icon" aria-hidden="true">
+                <ClipboardCheck size={32} />
+              </span>
+              <h3>
+                {onlySettlements
+                  ? "No hay liquidaciones con estos filtros"
+                  : "Sin casos en este estado"}
+              </h3>
+              <p>
+                {onlySettlements
+                  ? "Aparecen después de registrar la revisión de regreso."
+                  : canCloseTrip(user)
+                    ? "Los casos llegan a pendientes cuando el chofer termina ambas revisiones."
+                    : "Inicia un caso con la unidad y las fechas de tu viaje."}
+              </p>
+            </div>
+          ) : (
+            <div className="request-list">
+              {visible.map((item) => (
+                <article className="request-item" key={item.id}>
+                  <div className="request-item-top">
+                    <span
+                      className={`badge ${item.closedAt ? "green" : item.pre && item.post ? "amber" : "neutral"}`}
+                    >
+                      {tripStatus(item)}
+                    </span>
+                    <small>{item.number}</small>
+                  </div>
+                  <h3>
+                    <BusFront size={16} /> {item.fleetNumber} ·{" "}
+                    {item.detail?.destination || item.driverName}
+                  </h3>
+                  <div className="request-meta">
+                    <span>
+                      <CalendarDays size={13} />
+                      Ida: {item.departureDate}
+                    </span>
+                    <span>Regreso: {item.returnDate}</span>
+                    {item.detail?.folio && (
+                      <span>Servicio: {item.detail.folio}</span>
+                    )}
+                  </div>
+                  <div className="request-item-bottom">
+                    {driverPortal &&
+                      item.driverId === user.id &&
+                      item.pre &&
+                      item.post &&
+                      !item.settlement && (
+                        <button
+                          type="button"
+                          className="button primary"
+                          onClick={() => open("settle", item.id)}
+                        >
+                          <Wallet size={16} aria-hidden="true" /> Capturar
+                          liquidación
+                        </button>
+                      )}
+                    {driverPortal &&
+                      item.driverId === user.id &&
+                      item.pre?.odometer !== undefined &&
+                      !item.post &&
+                      !item.closedAt && (
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => open("fuel", item.id)}
+                        >
+                          <Fuel size={16} aria-hidden="true" /> Registrar carga
+                        </button>
+                      )}
+                    {!item.closedAt &&
+                      user.role === "DRIVER" &&
+                      item.driverId === user.id &&
+                      !item.post && (
+                        <button
+                          className="button primary"
+                          onClick={() =>
+                            open(item.pre ? "post" : "pre", item.id)
+                          }
+                        >
+                          {driverPortal
+                            ? item.pre
+                              ? "Revisar al regresar"
+                              : "Revisar antes de salir"
+                            : `Realizar ${item.pre ? "post" : "pre"} trip`}{" "}
+                          <ArrowRight size={15} />
+                        </button>
+                      )}
+                    {!item.closedAt &&
+                      item.pre &&
+                      item.post &&
+                      canCloseTrip(user) && (
+                        <button
+                          className="button primary"
+                          onClick={() => open("detail", item.id)}
+                        >
+                          {item.checkInV1
+                            ? "Revisar Post trip"
+                            : "Revisar y cerrar"}{" "}
+                          <ArrowRight size={15} />
+                        </button>
+                      )}
+                    <button
+                      className="text-button"
+                      onClick={() => open("detail", item.id)}
+                    >
+                      <Eye size={15} />
+                      {driverPortal ? "Ver viaje y fotos" : "Ver caso"}
+                    </button>
+                  </div>
+                  {driverPortal && !onlySettlements ? (
+                    <ol
+                      className="driver-steps"
+                      aria-label="Progreso del viaje"
+                    >
+                      {(
+                        [
+                          ["Salida", "Revisión de salida", !!item.pre, true],
+                          [
+                            "Ruta",
+                            "Combustible en ruta",
+                            !!item.post,
+                            !!item.pre,
+                          ],
+                          [
+                            "Regreso",
+                            "Revisión de regreso",
+                            !!item.post,
+                            !!item.pre,
+                          ],
+                          [
+                            "Liquidación",
+                            "Liquidación",
+                            !!item.settlement,
+                            !!item.post,
+                          ],
+                        ] as const
+                      ).map(([label, longLabel, done, active], index) => (
+                        <li
+                          key={label}
+                          data-stage={
+                            done ? "complete" : active ? "next" : "later"
+                          }
+                          aria-label={`${longLabel}: ${done ? (index === 1 ? "viaje finalizado" : "completa") : active ? "disponible" : "pendiente"}`}
+                        >
+                          <span>
+                            {done ? (
+                              <Check size={15} aria-hidden="true" />
+                            ) : (
+                              index + 1
+                            )}
+                          </span>
+                          {label}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <div className="trip-stage-summary">
+                      <span className={item.pre ? "complete" : ""}>
+                        Pre trip {item.pre ? "· Realizada" : "· Pendiente"}
+                      </span>
+                      <span className={item.post ? "complete" : ""}>
+                        Post trip {item.post ? "· Realizada" : "· Pendiente"}
+                      </span>
+                    </div>
+                  )}
+                  {canSeeSettlement && item.post && (
+                    <p className="modal-description">
+                      {item.settlement
+                        ? "Liquidación enviada"
+                        : "Liquidación pendiente"}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {!summaryOnly && !onlySettlements && (
+        <div className="safety-note">
+          <ShieldCheck size={19} />
+          <div>
+            <strong>Aprobar el regreso no autoriza la circulación</strong>
             <p>
-              {canCloseTrip(user)
-                ? "Los casos llegan a pendientes cuando el chofer termina ambas revisiones."
-                : "Inicia un caso con la unidad y las fechas de tu viaje."}
+              Taller conserva las fallas reportadas y registra por separado si
+              la unidad puede circular.
             </p>
           </div>
-        ) : (
-          <div className="request-list">
-            {visible.map((item) => (
-              <article className="request-item" key={item.id}>
-                <div className="request-item-top">
-                  <span
-                    className={`badge ${item.closedAt ? "green" : item.pre && item.post ? "amber" : "neutral"}`}
-                  >
-                    {tripStatus(item)}
-                  </span>
-                  <small>{item.number}</small>
-                </div>
-                <h3>
-                  <BusFront size={16} /> {item.fleetNumber} ·{" "}
-                  {item.detail?.destination || item.driverName}
-                </h3>
-                <div className="request-meta">
-                  <span>
-                    <CalendarDays size={13} />
-                    Ida: {item.departureDate}
-                  </span>
-                  <span>Regreso: {item.returnDate}</span>
-                  {item.detail?.folio && (
-                    <span>Servicio: {item.detail.folio}</span>
-                  )}
-                </div>
-                <div className="trip-stage-summary">
-                  <span className={item.pre ? "complete" : ""}>
-                    Pre trip {item.pre ? "· Realizada" : "· Pendiente"}
-                  </span>
-                  <span className={item.post ? "complete" : ""}>
-                    Post trip {item.post ? "· Realizada" : "· Pendiente"}
-                  </span>
-                </div>
-                {canSeeSettlement && item.post && (
-                  <p className="modal-description">
-                    {item.settlement
-                      ? "Liquidación enviada"
-                      : "Liquidación pendiente"}
-                  </p>
-                )}
-                <div className="request-item-bottom">
-                  <button
-                    className="text-button"
-                    onClick={() => open("detail", item.id)}
-                  >
-                    <Eye size={15} />
-                    Ver caso
-                  </button>
-                  {driverPortal &&
-                    item.driverId === user.id &&
-                    item.pre &&
-                    item.post &&
-                    !item.settlement && (
-                      <button
-                        type="button"
-                        className="button primary"
-                        onClick={() => open("settle", item.id)}
-                      >
-                        Capturar liquidación
-                      </button>
-                    )}
-                  {driverPortal && item.driverId === user.id && item.pre?.odometer !== undefined && !item.post && !item.closedAt && (
-                    <button type="button" className="button secondary" onClick={() => open("fuel", item.id)}>Registrar carga</button>
-                  )}
-                  {!item.closedAt &&
-                    user.role === "DRIVER" &&
-                    item.driverId === user.id &&
-                    !item.post && (
-                      <button
-                        className="button primary"
-                        onClick={() => open(item.pre ? "post" : "pre", item.id)}
-                      >
-                        Realizar {item.pre ? "post" : "pre"} trip{" "}
-                        <ArrowRight size={15} />
-                      </button>
-                    )}
-                  {!item.closedAt &&
-                    item.pre &&
-                    item.post &&
-                    canCloseTrip(user) && (
-                      <button
-                        className="button primary"
-                        onClick={() => open("detail", item.id)}
-                      >
-                        {item.checkInV1
-                          ? "Revisar Post trip"
-                          : "Revisar y cerrar"}{" "}
-                        <ArrowRight size={15} />
-                      </button>
-                    )}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-      <div className="safety-note">
-        <ShieldCheck size={19} />
-        <div>
-          <strong>El único resultado de cierre es «Cierre de caso».</strong>
-          <p>
-            No hay cierre negativo. Las fallas registradas se conservan; cerrar
-            el caso no resuelve incidencias ni autoriza circulación. Los casos
-            se guardan en PostgreSQL y se comparten entre los usuarios
-            autorizados.
-          </p>
         </div>
-      </div>
+      )}
       {dialog?.kind === "start" && (
         <Modal
           title={driverPortal ? "Iniciar viaje" : "Iniciar caso de revisión"}
@@ -500,7 +688,11 @@ export function TripReviews({
       )}
       {selected && (dialog?.kind === "pre" || dialog?.kind === "post") && (
         <Modal
-          title={`Revisión ${dialog.kind} trip · ${selected.fleetNumber}`}
+          title={
+            driverPortal
+              ? `${dialog.kind === "pre" ? "Revisión de salida (Pre trip)" : "Revisión de regreso (Post trip)"} · ${selected.fleetNumber}`
+              : `Revisión ${dialog.kind} trip · ${selected.fleetNumber}`
+          }
           onClose={() => setDialog(null)}
         >
           <TripInspectionForm
@@ -559,7 +751,7 @@ export function TripReviews({
               commit(
                 (latest) =>
                   submitTripSettlement(latest, user, selected.id, input),
-                "Liquidación enviada. Pendiente de validación administrativa.",
+                "Liquidación enviada a Administración. El envío no confirma un pago.",
               )
             }
           />
@@ -567,11 +759,27 @@ export function TripReviews({
       )}
       {selected && dialog?.kind === "fuel" && driverPortal && (
         <Modal title="Registrar carga" onClose={() => setDialog(null)}>
-          {dialogError && <div className="notice error" role="alert">{dialogError}</div>}
-          <FuelCapture trip={selected} onSave={(input) =>
-            commit((latest) => addTripFuel(latest, user, selected.id, crypto.randomUUID(), input),
-              "Carga guardada. Se incluirá en la liquidación.")
-          } />
+          {dialogError && (
+            <div className="notice error" role="alert">
+              {dialogError}
+            </div>
+          )}
+          <FuelCapture
+            trip={selected}
+            onSave={(input) =>
+              commit(
+                (latest) =>
+                  addTripFuel(
+                    latest,
+                    user,
+                    selected.id,
+                    crypto.randomUUID(),
+                    input,
+                  ),
+                "Carga guardada. Se incluirá en la liquidación.",
+              )
+            }
+          />
         </Modal>
       )}
       {selected && dialog?.kind === "detail" && (
@@ -593,6 +801,50 @@ export function TripReviews({
             )}
           </p>
           <span className="badge neutral">{tripStatus(selected)}</span>
+          {remoteEnabled() &&
+            ((canCloseTrip(user) && selected.post) ||
+              report === "fuel" ||
+              onlySettlements) && (
+              <div className="trip-detail-links">
+                {canCloseTrip(user) &&
+                  selected.post &&
+                  report !== "fuel" &&
+                  !onlySettlements && (
+                    <button
+                      className="button secondary"
+                      type="button"
+                      onClick={() => jumpToTripDetail("trip-post-review")}
+                    >
+                      Ir a revisión de regreso
+                    </button>
+                  )}
+                {report === "fuel" && (
+                  <button
+                    className="button primary"
+                    type="button"
+                    onClick={() =>
+                      jumpToTripDetail(
+                        dialog.loadId
+                          ? `trip-fuel-${dialog.loadId}`
+                          : "trip-fuel-review",
+                      )
+                    }
+                  >
+                    Ir a conciliación
+                  </button>
+                )}
+                {onlySettlements && selected.settlement && (
+                  <button
+                    className="button secondary"
+                    type="button"
+                    onClick={() => jumpToTripDetail("trip-settlement-detail")}
+                  >
+                    Ver importes de liquidación
+                  </button>
+                )}
+              </div>
+            )}
+
           {remoteEnabled() && (
             <TripIncidents
               tripId={selected.id}
@@ -607,7 +859,12 @@ export function TripReviews({
             </p>
           )}
           {(["pre", "post"] as const).map((stage) => (
-            <section className="trip-inspection-detail" key={stage}>
+            <section
+              className="trip-inspection-detail"
+              key={stage}
+              id={stage === "post" ? "trip-post-review" : undefined}
+              tabIndex={stage === "post" ? -1 : undefined}
+            >
               <h3>{stage === "pre" ? "Pre trip" : "Post trip"}</h3>
               {selected[stage] ? (
                 <>
@@ -646,16 +903,47 @@ export function TripReviews({
               )}
             </section>
           ))}
-          {dialogError && (
+          {dialogError && report !== "fuel" && (
             <div className="notice error" role="alert">
               {dialogError}
             </div>
           )}
-          {canSeeSettlement && <TripSettlementSummary item={selected} />}
-          {user.role === "ADMIN" && <TripMargin trip={selected} cycles={cycles} />}
-          {canSeeSettlement && <TripFuelLedger trip={selected} onReview={user.role === "ADMIN"
-            ? (loadId, status, note, receipt) => commit((latest) => reviewTripFuel(latest, user, selected.id, loadId, status, note, receipt), "Conciliación guardada.", true)
-            : undefined} />}
+          {canSeeSettlement && (
+            <div id="trip-settlement-detail" tabIndex={-1}>
+              <TripSettlementSummary item={selected} />
+            </div>
+          )}
+          {user.role === "ADMIN" && (
+            <TripMargin trip={selected} cycles={cycles} />
+          )}
+          {canSeeSettlement && (
+            <div id="trip-fuel-review" tabIndex={-1}>
+              <TripFuelLedger
+                trip={selected}
+                focusedLoad={dialog.loadId}
+                reviewError={report === "fuel" ? dialogError : undefined}
+                onReview={
+                  user.role === "ADMIN"
+                    ? (loadId, status, note, receipt) =>
+                        commit(
+                          (latest) =>
+                            reviewTripFuel(
+                              latest,
+                              user,
+                              selected.id,
+                              loadId,
+                              status,
+                              note,
+                              receipt,
+                            ),
+                          "Conciliación guardada.",
+                          true,
+                        )
+                    : undefined
+                }
+              />
+            </div>
+          )}
           {selected.closedAt ? (
             <div className="modal-note">
               <Check size={17} />
@@ -719,6 +1007,12 @@ export function TripReviews({
       )}
     </>
   );
+}
+
+function jumpToTripDetail(id: string) {
+  const target = document.getElementById(id);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView?.({ block: "nearest" });
 }
 
 function TripInspectionForm({
@@ -846,6 +1140,35 @@ function TripInspectionForm({
             {template.name} · Versión {template.version}. El formato se conserva
             igual para pre y post trip.
           </p>
+          {remoteEnabled() && (
+            <div
+              className="inspection-progress"
+              role="group"
+              aria-label="Progreso de revisión"
+            >
+              <strong>
+                {
+                  template.aspects.filter((aspect) =>
+                    Boolean(answers[aspect.id]),
+                  ).length
+                }{" "}
+                de {template.aspects.length} puntos revisados
+              </strong>
+              <progress
+                aria-label="Puntos revisados"
+                value={
+                  template.aspects.filter((aspect) =>
+                    Boolean(answers[aspect.id]),
+                  ).length
+                }
+                max={template.aspects.length || 1}
+              />
+              <small>
+                Elige «Bien» o «Con falla» en cada punto. Si hay una falla,
+                descríbela antes de enviar.
+              </small>
+            </div>
+          )}
           <div className="review-answer-list">
             {groups.map((group) => (
               <section key={group.title || "legacy"}>

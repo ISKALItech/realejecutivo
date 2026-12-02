@@ -118,7 +118,7 @@ export function OperationsWorkspace(props: {
           {error ? (
             <p role="alert">{error}</p>
           ) : (
-            <p role="status">Cargando datos desde PostgreSQL…</p>
+            <p role="status">Cargando tu espacio de trabajo…</p>
           )}
           {error && (
             <button className="button primary" onClick={() => void reload()}>
@@ -139,18 +139,18 @@ export function OperationsWorkspace(props: {
       )}
       {busy && (
         <div className="operations-saving" role="status">
-          Guardando en el servidor… No cierres esta ventana.
+          Guardando… No cierres esta pantalla.
         </div>
       )}
       {ready && (
-        <aside className="server-tools" aria-label="Conexión y migración">
+        <aside className="server-tools" aria-label="Opciones de datos">
           <button
             type="button"
             onClick={() => setPanel(!panel)}
             aria-expanded={panel}
             aria-controls="server-tools-panel"
           >
-            PostgreSQL · {busy ? "Guardando" : "Datos del servidor"} · Opciones
+            Opciones de datos
           </button>
           {panel && (
             <div id="server-tools-panel">

@@ -17,17 +17,11 @@ import {
 } from "../../../shared/src/unit-records";
 import type { TripCase } from "../trip-reviews";
 
-export function MaintenancePriorities({
-  catalogs,
-  data,
-  trips,
-  onOpen,
-}: {
-  catalogs: Catalogs;
-  data: Workbench;
-  trips: TripCase[];
-  onOpen: (id: string) => void;
-}) {
+export function maintenancePriorities(
+  catalogs: Catalogs,
+  data: Workbench,
+  trips: TripCase[],
+) {
   const jobs = fleetRecords(data).reviewJobs;
   const rows = catalogs.vehicles
     .map((v) => {
@@ -86,6 +80,21 @@ export function MaintenancePriorities({
         b.flags.filter((f) => f.overdue).length -
           a.flags.filter((f) => f.overdue).length,
     );
+  return rows;
+}
+
+export function MaintenancePriorities({
+  catalogs,
+  data,
+  trips,
+  onOpen,
+}: {
+  catalogs: Catalogs;
+  data: Workbench;
+  trips: TripCase[];
+  onOpen: (id: string) => void;
+}) {
+  const rows = maintenancePriorities(catalogs, data, trips);
   return (
     <details className="card trip-case-list">
       <summary>
@@ -120,13 +129,7 @@ export function MaintenancePriorities({
   );
 }
 
-export function WarehousePriorities({
-  catalogs,
-  data,
-}: {
-  catalogs: Catalogs;
-  data: Workbench;
-}) {
+export function warehousePriorities(catalogs: Catalogs, data: Workbench) {
   const demand = new Map<string, { qty: number; orders: string[] }>();
   for (const order of data.orders.filter((v) => v.status !== "Finalizada")) {
     for (const row of orderMaterials(order)) {
@@ -152,6 +155,17 @@ export function WarehousePriorities({
     })
     .filter((v) => v.short || v.minimum)
     .sort((a, b) => Number(b.short) - Number(a.short));
+  return rows;
+}
+
+export function WarehousePriorities({
+  catalogs,
+  data,
+}: {
+  catalogs: Catalogs;
+  data: Workbench;
+}) {
+  const rows = warehousePriorities(catalogs, data);
   const n = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 });
   return (
     <details className="card trip-case-list">

@@ -68,10 +68,10 @@ afterEach(() => {
 });
 
 test.each([
-  ["mechanic", "Solicitudes de servicio"],
+  ["mechanic", "Revisiones"],
   ["driver", "Mis viajes"],
   ["warehouse", "Artículos de almacén"],
-  ["admin", "Solicitudes de servicio"],
+  ["admin", "Resumen de operación"],
 ])(
   "logs in as %s using the backend role without a profile selector",
   async (role, heading) => {
@@ -147,7 +147,7 @@ test("restores a server session and logout returns to login", async () => {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("heading", {
-    name: "Solicitudes de servicio",
+    name: "Revisiones",
     level: 1,
   });
   await user.click(
