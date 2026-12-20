@@ -23,6 +23,7 @@ import {
   verifiedFuelCycles,
 } from "../../../shared/src/trip-fuel";
 import { vehicleIncidents } from "../../../shared/src/fleet";
+import { directCostPerKm, performanceReport } from "../fleet-performance";
 import { settlementTotals } from "../../../shared/src/trip-settlement";
 import {
   latestCirculation,
@@ -92,6 +93,7 @@ export function dashboardMetrics(
       ...sum,
     };
   });
+  const direct = performanceReport(trips, cycles, catalogs.vehicles, period, "unit", "all", "", now).total;
   const workshop = maintenancePriorities(catalogs, data, trips);
   const stock = warehousePriorities(catalogs, data);
   const work = workshopReport(data, period, now);
@@ -145,6 +147,8 @@ export function dashboardMetrics(
     internalAmount:work.internal,
     externalServices: outside.length,
     externalAmount:work.external,
+    directCost: directCostPerKm(direct),
+    measuredKm: direct.measuredKm,
     measuredTrips: margins.length,
     margin: margins.reduce((sum, v) => sum + v, 0),
   };
@@ -417,12 +421,15 @@ export function AdminDashboard({
                 />
               )}
               <small>
+                Costo directo/km: {m.directCost === null ? "Sin medición" : displayCurrency(m.directCost)} · {display(m.measuredKm)} km medidos.
+              </small>
+              <small>
                 {display(m.measuredTrips)} de {display(m.settled)} viajes con
                 combustible conciliado y medido para todo el recorrido.
               </small>
             </div>
             <button className="dash-link" onClick={() => onOpen("margin")}>
-              Ver margen por destino <ArrowRight size={17} aria-hidden="true" />
+              Comparar rentabilidad y costos <ArrowRight size={17} aria-hidden="true" />
             </button>
           </section>
           <section className="dash-card" aria-labelledby="fuel-panel">

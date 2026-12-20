@@ -654,3 +654,27 @@
   }
 }
 .visual-refresh[data-page] .dash-intro h2 { color: #f7fbf8; }
+
+.performance-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.performance-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  min-width: 0;
+  border: 1px solid var(--re-border, #dce4da);
+  border-radius: 10px;
+  background: var(--re-surface-soft, #f5f8f3);
+}
+.performance-kpis strong { font-size: clamp(16px, 2vw, 23px); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.performance-kpis small, .performance-kpis span { color: var(--re-text-muted, #52634f); font-size: 13px; }
+.performance-table { min-width: 980px; }
+.performance-table td { font-variant-numeric: tabular-nums; }
+.performance-table progress { width: 80px; display: block; margin: 4px 0; max-width: 100%; accent-color: #387745; }
+@media (max-width: 900px) { .performance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .performance-kpis { gap: 8px; } .performance-kpis > div { padding: 10px; } }

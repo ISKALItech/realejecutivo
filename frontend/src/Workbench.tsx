@@ -356,7 +356,7 @@ export default function Workbench({
       Fuel,
     ],
     margin: [
-      "Margen por destino",
+      "Rentabilidad y costos",
       "Compara viajes con consumo medido, sin contar los datos faltantes como cero.",
       Route,
     ],
@@ -831,7 +831,7 @@ export default function Workbench({
             items: [
               ["admin-settlements", "Liquidaciones", Wallet],
               ["fuel", "Combustible", Fuel],
-              ["margin", "Margen por destino", Route],
+              ["margin", "Rentabilidad y costos", Route],
               ["inventory-report", "Reporte de almacén", Package],
             ] as NavItem[],
           },

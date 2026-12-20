@@ -357,6 +357,8 @@ export function tripContribution(trip: TripCase, cycles: FuelCycle[]) {
     expenses: t.expenses,
     fuelPurchased: t.fuelCash + t.fuelCredit,
     fuel,
+    fuelLiters: exact ? contained.reduce((sum, v) => sum + v.liters, 0) : null,
+    fuelTypes: exact ? [...new Set(contained.map((v) => v.fuelType))] : [],
     margin,
     marginPct: margin === null ? null : (margin / s.tripValueCents) * 100,
   };

@@ -6,7 +6,7 @@ import {
   type FuelInput,
   type FuelReviewStatus,
 } from "../../../shared/src/trip-fuel";
-import { reportWindow, type ReportPeriod } from "../report-dates";
+import { UnitFuelPerformance } from "./FleetPerformance";
 import type { TripCase } from "../trip-reviews";
 
 const pesos = new Intl.NumberFormat("es-MX", {
@@ -333,116 +333,6 @@ export function TripMargin({
   );
 }
 
-export function RouteMarginOverview({
-  cases,
-  cycles,
-  onOpen,
-  expanded,
-}: {
-  cases: TripCase[];
-  cycles: FuelCycle[];
-  onOpen: (id: string) => void;
-  expanded?: boolean;
-}) {
-  const [period, setPeriod] = useState<ReportPeriod>("30");
-  const { includes } = reportWindow(period);
-  const settled = cases.filter(
-    (t) => t.settlement && includes(t.settlement.submittedAt),
-  );
-  const groups = new Map<
-    string,
-    {
-      label: string;
-      trips: number;
-      measured: number;
-      income: number;
-      margin: number;
-      example: TripCase;
-    }
-  >();
-  for (const trip of settled) {
-    const label = trip.detail?.destination.trim() || "Sin destino";
-    const key = label.toLocaleLowerCase("es-MX");
-    const value = tripContribution(trip, cycles)!;
-    const group = groups.get(key) ?? {
-      label,
-      trips: 0,
-      measured: 0,
-      income: 0,
-      margin: 0,
-      example: trip,
-    };
-    group.trips++;
-    if (value.margin !== null) {
-      group.margin += value.margin;
-      group.income += trip.settlement!.tripValueCents;
-      group.measured++;
-      group.example = trip;
-    }
-    groups.set(key, group);
-  }
-  return (
-    <details className="card trip-case-list" open={expanded || undefined}>
-      <summary>
-        <strong>Inteligencia comercial · margen directo por destino</strong>
-      </summary>
-      <label className="field">
-        Fecha de liquidación
-        <select
-          value={period}
-          onChange={(e) => setPeriod(e.target.value as ReportPeriod)}
-        >
-          <option value="30">Últimos 30 días</option>
-          <option value="90">Últimos 90 días</option>
-          <option value="all">Todo el historial</option>
-        </select>
-      </label>
-      <p>
-        Solo se suma el margen de viajes con un ciclo válido que cubre todo su
-        recorrido. Se muestra la cobertura para no confundir un dato pendiente
-        con cero.
-      </p>
-      {!groups.size && <p>No hay liquidaciones en este periodo.</p>}
-      {[...groups.values()]
-        .sort(
-          (a, b) => b.trips - a.trips || a.label.localeCompare(b.label, "es"),
-        )
-        .map((g) => (
-          <article className="report-row report-margin" key={g.label}>
-            <div>
-              <strong>{g.label}</strong>
-              <small>
-                {g.measured} de {g.trips} viajes medidos
-              </small>
-            </div>
-            <div>
-              <strong>
-                {g.measured ? money(g.margin) : "Margen pendiente"}
-              </strong>
-              <small>
-                {g.measured && g.income
-                  ? `${((g.margin / g.income) * 100).toFixed(1)}% en los viajes medidos`
-                  : "Sin cobertura completa"}
-              </small>
-            </div>
-            <progress
-              aria-label={`Cobertura de ${g.label}`}
-              value={g.measured}
-              max={g.trips}
-            />
-            <button
-              className="button secondary"
-              type="button"
-              onClick={() => onOpen(g.example.id)}
-            >
-              Ver un viaje
-            </button>
-          </article>
-        ))}
-    </details>
-  );
-}
-
 export function FuelOverview({
   cases,
   cycles,
@@ -558,8 +448,9 @@ export function FuelOverview({
           Mostrar más cargas ({matching.length - limit})
         </button>
       )}
+      <UnitFuelPerformance cases={cases} cycles={cycles} />
       <h3 className="report-heading">
-        Rendimiento de tanque lleno a tanque lleno
+        Último ciclo medido por unidad
       </h3>
       {!latest.length && <p>Aún no hay ciclos completos conciliados.</p>}
       {latest.map((v) => (

@@ -2,6 +2,9 @@
 
 **Actualización:** 20 de diciembre de 2026.
 
+**Inteligencia operativa (segunda iteración 20/12):** Administración → Rentabilidad y costos permite comparar liquidaciones por unidad, operador titular o destino; filtros de periodo, tipo y unidad; kilómetros, valor, gastos, comisión, margen y costo directo por km medido. Incluye cobertura por grupo y acceso a todos sus viajes. Los viajes con dos operadores pertenecen al grupo del titular, no se cuentan dos veces. Taller muestra costos registrados separados por fecha de movimiento/servicio, sin imputarlos arbitrariamente a viajes. Combustible añade acumulados ponderados por unidad y tipo de combustible, con ciclos, litros, km, MXN/km y MXN/L. No se crean cuentas contables, metas arbitrarias ni costos fijos; falta acordar método de distribución de seguros, depreciación, nómina y demás costos generales. No modifica datos históricos ni permisos.
+
+
 **Ampliación del piloto (20/12):** Pre/Post trip conserva el formato y añade clasificación leve, requiere atención o crítica y descripción por aspecto fallido; adjuntos opcionales después de guardar, también para fallas mecánicas. El expediente conserva autor, etapa y vínculo; el chofer solo adjunta a incidencias de su viaje abierto. El tablero de Administración muestra incidencias críticas sin resolver y costo ponderado de combustible por km, separado por tipo y basado exclusivamente en ciclos conciliados. No modifica permisos de circulación, registros anteriores ni esquema PostgreSQL. Las cifras no son costo operativo total ni utilidad neta. Pendiente: validación con usuarios y datos operativos, metas por tipo de unidad/ruta, costos fijos y prueba de punta a punta en piloto.
 
 **Estado general:** MVP en desarrollo. Autenticación y flujos operativos conectados a backend/PostgreSQL, sin persistencia operativa en localStorage. **No está listo para producción.**

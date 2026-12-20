@@ -43,12 +43,12 @@ import { remoteEnabled, startOperations } from "../operations-client";
 import {
   FuelCapture,
   FuelOverview,
-  RouteMarginOverview,
   TripFuelLedger,
   TripMargin,
 } from "./TripFuel";
 import { verifiedFuelCycles } from "../../../shared/src/trip-fuel";
 import { Modal } from "./Modal";
+import { FleetPerformance } from "./FleetPerformance";
 import { DamagePhotos } from "./DamagePhotos";
 import { TripIncidents } from "./TripIncidents";
 import { loadWorkbench } from "../requests";
@@ -269,8 +269,10 @@ export function TripReviews({
         />
       )}
       {showMargin && (
-        <RouteMarginOverview
+        <FleetPerformance
           expanded={report === "margin"}
+          vehicles={vehicles}
+          data={loadWorkbench()}
           cases={cases}
           cycles={cycles}
           onOpen={(id) => open("detail", id)}
