@@ -49,9 +49,8 @@ export function photoUnit(
   return { unitId, trip };
 }
 
-export const damageCanHavePhoto = (id: string, title: string) =>
-  id.startsWith('damage:') ||
-  (id.startsWith('trip:') && title.startsWith('Golpe · '));
+export const damageCanHavePhoto = (id: string) =>
+  id.startsWith('damage:') || id.startsWith('trip:');
 
 export function photoSource(
   state: OperationsState,
@@ -66,11 +65,13 @@ export function photoSource(
   const source = vehicleIncidents(unitId, state.workbench, state.trips).find(
     (i) => i.sourceId === input.sourceId,
   );
-  if (!source || !damageCanHavePhoto(source.sourceId, source.title))
+  if (!source || !damageCanHavePhoto(source.sourceId))
     throw new NotFoundException('Golpe no disponible en esta unidad.');
   const caseOfDamage = state.trips.find((t) =>
     input.sourceId.startsWith(`trip:${t.id}:`),
   );
+  if (user.role === 'DRIVER' && caseOfDamage && caseOfDamage.id !== trip?.id)
+    throw new ForbiddenException('Solo puedes agregar evidencia a incidencias de tu viaje.');
   const stage =
     caseOfDamage && input.sourceId.startsWith(`trip:${caseOfDamage.id}:pre:`)
       ? 'Pre trip'

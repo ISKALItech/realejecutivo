@@ -90,6 +90,22 @@ describe('evidencia de daños', () => {
     ).toContain('Golpe previo');
   });
 
+  it('acepta evidencia de fallas verificadas de un viaje propio', () => {
+    const { state, tripId } = journey();
+    const template = state.catalogs.reviews.find((r) => r.id === 'trip')!;
+    template.aspects = [{ id: 'door', text: 'Puerta' }];
+    const next = applyCommand(state, driver, {
+      type: 'trip.submit', id: tripId, stage: 'pre', templateId: template.id,
+      answers: { door: 'fault' }, notes: '',
+      faultDetails: { door: { severity: 'critical', description: 'Puerta no cierra' } },
+    }, 2);
+    const sourceId = `trip:${tripId}:pre:door`;
+    expect(photoSource(next, driver, { tripId, sourceId, base64: '' }).source.title).toBe('Falla · Puerta');
+    const foreignId = randomUUID();
+    next.trips.push({ ...next.trips[0], id: foreignId, driverId: 'other' });
+    expect(() => photoSource(next, driver, { tripId, sourceId: `trip:${foreignId}:pre:door`, base64: '' })).toThrow('tu viaje');
+  });
+
   it('rechaza datos que no son JPEG y tamaños superiores al límite', () => {
     expect(() =>
       decodePhoto(Buffer.from('<svg></svg>').toString('base64')),

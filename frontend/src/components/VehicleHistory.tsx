@@ -1048,8 +1048,7 @@ export function VehicleHistory({
           </p>
           {remoteEnabled() &&
             (incident.sourceId.startsWith("damage:") ||
-              (incident.sourceId.startsWith("trip:") &&
-                incident.title.startsWith("Golpe · "))) && (
+              incident.sourceId.startsWith("trip:")) && (
               <DamagePhotos
                 unitId={vehicle.id}
                 sourceId={incident.sourceId}

@@ -145,7 +145,7 @@ export function DamagePhotos({
     >
       <h4>
         {sourceId
-          ? "Fotos de este golpe"
+          ? "Fotos de esta incidencia"
           : "Historial fotográfico de la unidad"}
       </h4>
       {!sourceId && !tripId && (
@@ -215,7 +215,7 @@ export function DamagePhotos({
             disabled={saving}
             onClick={() => void upload()}
           >
-            {saving ? "Guardando…" : "Guardar foto del golpe"}
+            {saving ? "Guardando…" : "Guardar evidencia"}
           </button>
         </div>
       )}

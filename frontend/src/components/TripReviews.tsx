@@ -27,6 +27,8 @@ import {
   submitTripSettlement,
   tripStatus,
   type TripAnswer,
+  type FaultDetail,
+  faultSeverityLabel,
   type TripCase,
 } from "../trip-reviews";
 import {
@@ -47,6 +49,7 @@ import {
 } from "./TripFuel";
 import { verifiedFuelCycles } from "../../../shared/src/trip-fuel";
 import { Modal } from "./Modal";
+import { DamagePhotos } from "./DamagePhotos";
 import { TripIncidents } from "./TripIncidents";
 import { loadWorkbench } from "../requests";
 import { workshop } from "../../../shared/src/workshop";
@@ -707,6 +710,7 @@ export function TripReviews({
               articleCounts,
               faultActions,
               odometer,
+              faultDetails,
             ) => {
               const saved = await commit(
                 (latest) =>
@@ -721,6 +725,7 @@ export function TripReviews({
                     articleCounts,
                     faultActions,
                     odometer,
+                    faultDetails,
                   ),
                 dialog.kind === "post"
                   ? driverPortal
@@ -731,8 +736,7 @@ export function TripReviews({
               if (saved && dialog.kind === "post") setFilter("pending");
               if (
                 saved &&
-                selected.checkInV1 &&
-                Object.values(faultActions ?? {}).includes("damage")
+                Object.values(answers).includes("fault")
               )
                 open("detail", selected.id);
             }}
@@ -877,7 +881,8 @@ export function TripReviews({
                     )}
                   </small>
                   {selected.template?.aspects.map((aspect) => (
-                    <div className="trip-result" key={aspect.id}>
+                    <div key={aspect.id}>
+                    <div className="trip-result">
                       <span>{aspect.text}</span>
                       <span
                         className={`badge ${selected[stage]!.answers[aspect.id] === "good" ? "green" : "red"}`}
@@ -886,6 +891,21 @@ export function TripReviews({
                           ? "Bien"
                           : "Con falla"}
                       </span>
+                    </div>
+                    {selected[stage]!.answers[aspect.id] === "fault" && (
+                      <section className="order-service-detail">
+                        {selected[stage]!.faultDetails?.[aspect.id] && (
+                          <p><strong>{faultSeverityLabel[selected[stage]!.faultDetails![aspect.id].severity]}</strong> · {selected[stage]!.faultDetails![aspect.id].description}</p>
+                        )}
+                        {remoteEnabled() && (
+                          <details>
+                            <summary>Evidencia fotográfica (opcional)</summary>
+                            <DamagePhotos tripId={selected.id} sourceId={`trip:${selected.id}:${stage}:${aspect.id}`}
+                              writable={canCloseTrip(user) || (user.role === "DRIVER" && user.id === selected.driverId && !selected.closedAt)} />
+                          </details>
+                        )}
+                      </section>
+                    )}
                     </div>
                   ))}
                   <p className="request-description">
@@ -1033,6 +1053,7 @@ function TripInspectionForm({
     articleCounts?: Record<string, number>,
     faultActions?: Record<string, "report" | "request" | "damage">,
     odometer?: number,
+    faultDetails?: Record<string, FaultDetail>,
   ) => void;
 }) {
   const available = templates.filter(
@@ -1045,6 +1066,7 @@ function TripInspectionForm({
   );
   const [answers, setAnswers] = useState<Record<string, TripAnswer>>({});
   const [notes, setNotes] = useState("");
+  const [faultDetails, setFaultDetails] = useState<Record<string, FaultDetail>>({});
   const [articles] = useState(() =>
     workshop(loadWorkbench()).articles.filter(
       (v) => v.busId === item.busId && v.active,
@@ -1079,13 +1101,16 @@ function TripInspectionForm({
             Object.entries(actions).filter(([id]) => answers[id] === "fault"),
           ),
           typeof km === "string" && km.trim() ? Number(km) : undefined,
+          remoteEnabled() ? Object.fromEntries(
+            Object.entries(faultDetails).filter(([id]) => answers[id] === "fault"),
+          ) : undefined,
         );
       }}
     >
       <p className="modal-description">
         Marca una sola opción por aspecto. Después de enviar no se modifica esta
         captura. Si notas un golpe nuevo, márcalo como Golpe. Una vez guardado
-        el reporte, abre Estado de la unidad para agregar sus fotos.
+        el reporte, podrás agregar fotos opcionales directamente en cada incidencia.
       </p>
       {error && (
         <div className="notice error" role="alert">
@@ -1100,6 +1125,8 @@ function TripInspectionForm({
             onChange={(event) => {
               setTemplateId(event.target.value);
               setAnswers({});
+              setFaultDetails({});
+              setActions({});
             }}
           >
             {available.map((value) => (
@@ -1204,6 +1231,24 @@ function TripInspectionForm({
                         </label>
                       ))}
                     </div>
+                    {remoteEnabled() && answers[aspect.id] === "fault" && (
+                      <div>
+                        <label className="field">
+                          Gravedad *
+                          <select required value={faultDetails[aspect.id]?.severity ?? ""}
+                            onChange={(e) => setFaultDetails((previous) => ({ ...previous, [aspect.id]: { description: previous[aspect.id]?.description ?? "", severity: e.target.value as FaultDetail["severity"] } }))}>
+                            <option value="">Selecciona gravedad</option>
+                            {Object.entries(faultSeverityLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                          </select>
+                        </label>
+                        <label className="field">
+                          Describe la falla *
+                          <textarea required rows={2} maxLength={500} value={faultDetails[aspect.id]?.description ?? ""}
+                            onChange={(e) => setFaultDetails((previous) => ({ ...previous, [aspect.id]: { severity: previous[aspect.id]?.severity ?? "attention", description: e.target.value } }))} />
+                        </label>
+                        {faultDetails[aspect.id]?.severity === "critical" && <p className="notice error" role="alert">No inicies ni continúes el recorrido hasta consultar a Taller. Este reporte no autoriza la circulación.</p>}
+                      </div>
+                    )}
                     {answers[aspect.id] === "fault" && (
                       <label className="field">
                         Acción para este aspecto
@@ -1244,12 +1289,12 @@ function TripInspectionForm({
           </div>
           <label className="field trip-inspection-notes">
             Observaciones de la revisión
-            <small>Obligatorias con falla o cambio de artículos.</small>
+            <small>{remoteEnabled() ? "Obligatorias con cambio de artículos; opcionales si ya describiste cada falla." : "Obligatorias con falla o cambio de artículos."}</small>
             <textarea
               maxLength={2000}
               aria-label="Observaciones de la revisión"
               required={
-                Object.values(answers).includes("fault") ||
+                (!remoteEnabled() && Object.values(answers).includes("fault")) ||
                 articles.some((a) => counts[a.id] !== a.quantity)
               }
               value={notes}

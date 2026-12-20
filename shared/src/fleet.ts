@@ -304,7 +304,9 @@ export function vehicleIncidents(
             date: inspection.submittedAt.slice(0, 10),
             source: `${item.number} · ${stage} trip`,
             title: `${inspection.faultKinds?.[aspect.id] === "Golpe" ? "Golpe" : "Falla"} · ${aspect.text}`,
-            notes: inspection.notes,
+            notes: inspection.faultDetails?.[aspect.id]
+              ? `${{ minor: "Leve", attention: "Requiere atención", critical: "Crítica" }[inspection.faultDetails[aspect.id].severity]} · ${inspection.faultDetails[aspect.id].description}${inspection.notes ? ` · Observaciones generales: ${inspection.notes}` : ""}`
+              : inspection.notes,
           });
     }
   for (const job of fleet.reviewJobs.filter(

@@ -476,7 +476,11 @@ describe('Ajustes finales del MVP', () => {
     expect(() => run(s, { ...command, notes: '' }, driver)).toThrow(
       'obligatorias',
     );
-    s = run(s, command, driver);
+    expect(() => run(s, { ...command, faultDetails: {} }, driver)).toThrow('clasifica');
+    s = run(s, { ...command, faultDetails: { door: { severity: 'critical', description: 'Puerta no cierra' } } }, driver);
+    expect(s.trips[0].pre?.faultDetails?.door.severity).toBe('critical');
+    expect(loadTripCases(JSON.stringify(s.trips))[0].pre?.faultDetails?.door.description).toBe('Puerta no cierra');
+    expect(s.workbench.requests[0].description).toBe('Crítica · Puerta no cierra');
     expect(workshop(s.workbench).articles[0].quantity).toBe(1);
     expect(s.workbench.requests[0].sourceIncidentId).toContain(id);
     expect(() => run(s, command, driver)).toThrow('ya fue');

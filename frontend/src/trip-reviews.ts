@@ -23,6 +23,7 @@ export const submitTripInspection: typeof d.submitTripInspection = (
   articleCounts,
   faultActions,
   odometer,
+  faultDetails,
 ) =>
   track(
     d.submitTripInspection(
@@ -36,6 +37,7 @@ export const submitTripInspection: typeof d.submitTripInspection = (
       articleCounts,
       faultActions,
       odometer,
+      faultDetails,
     ),
     {
       type: "trip.submit",
@@ -47,6 +49,7 @@ export const submitTripInspection: typeof d.submitTripInspection = (
       articleCounts,
       faultActions,
       odometer,
+      faultDetails,
     },
   );
 export const closeTripCase: typeof d.closeTripCase = (cases, user, id, notes) =>

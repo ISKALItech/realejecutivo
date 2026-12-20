@@ -49,6 +49,8 @@ import {
   closeTripCase,
   type TripCase,
   type TripAnswer,
+  type FaultDetail,
+  faultSeverityLabel,
 } from "./trip-reviews";
 
 import {
@@ -170,6 +172,7 @@ export type Command =
       odometer?: number;
       articleCounts?: Record<string, number>;
       faultActions?: Record<string, "report" | "request" | "damage">;
+      faultDetails?: Record<string, FaultDetail>;
     }
   | { type: "trip.fuel.add"; id: string; loadId: string; input: FuelInput }
   | { type: "trip.fuel.review"; id: string; loadId: string; status: FuelReviewStatus; note: string; receipt?: string }
@@ -620,6 +623,7 @@ export function applyCommand(
         undefined,
         undefined,
         command.odometer,
+        command.faultDetails,
       );
       {
         const trip = next.trips.find((v) => v.id === command.id)!;
@@ -690,8 +694,10 @@ export function applyCommand(
               id: crypto.randomUUID(),
               busId: trip.busId,
               title: aspect.text.slice(0, 120),
-              description: command.notes,
-              odometer: "",
+              description: command.faultDetails?.[aspectId]
+                ? `${faultSeverityLabel[command.faultDetails[aspectId].severity]} · ${command.faultDetails[aspectId].description}`
+                : command.notes,
+              odometer: command.odometer === undefined ? "" : String(command.odometer),
               number: `SOL-${sequence}-${next.workbench.requests.length}`,
               driverId: user.id,
               driverName: user.name,

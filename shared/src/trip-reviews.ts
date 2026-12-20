@@ -7,7 +7,10 @@ import { inspectionTemplate } from "./trip-check-in";
 import { domainStorage } from "./storage";
 
 export type TripAnswer = "good" | "fault";
+export type FaultDetail = { severity: "minor" | "attention" | "critical"; description: string };
+export const faultSeverityLabel = { minor: "Leve", attention: "Requiere atención", critical: "Crítica" } as const;
 export type TripInspection = {
+  faultDetails?: Record<string, FaultDetail>;
   odometer?: number;
   faultKinds?: Record<string, "Golpe" | "Falla">;
   articles?: {
@@ -272,6 +275,7 @@ export function submitTripInspection(
   articleCounts?: Record<string, number>,
   faultActions?: Record<string, "report" | "request" | "damage">,
   odometer?: number,
+  faultDetails?: Record<string, FaultDetail>,
 ): TripCase[] {
   void articleCounts;
   void faultActions;
@@ -297,11 +301,20 @@ export function submitTripInspection(
     )
   )
     throw new Error("Marca Bien o Con falla en todos los aspectos.");
+  if (faultDetails !== undefined) {
+    const faults = definition.aspects.filter((v) => answers[v.id] === "fault");
+    if (Object.keys(faultDetails).length !== faults.length || faults.some(({ id }) => {
+      const detail = faultDetails[id];
+      return !detail || !Object.prototype.hasOwnProperty.call(faultSeverityLabel, detail.severity) ||
+        typeof detail.description !== "string" || !detail.description.trim() ||
+        detail.description.length > 500;
+    })) throw new Error("Describe y clasifica cada aspecto con falla (hasta 500 caracteres).");
+  }
   if (notes.length > 2000)
     throw new Error("Las observaciones admiten hasta 2000 caracteres.");
   if (
     definition.aspects.some((v) => answers[v.id] === "fault") &&
-    !notes.trim()
+    !notes.trim() && faultDetails === undefined
   )
     throw new Error("Las observaciones son obligatorias cuando hay una falla.");
   if (item.detail && odometer === undefined)
@@ -320,6 +333,9 @@ export function submitTripInspection(
     );
   const inspection: TripInspection = {
     ...(odometer === undefined ? {} : { odometer }),
+    ...(faultDetails === undefined ? {} : { faultDetails: Object.fromEntries(
+      Object.entries(faultDetails).map(([id, detail]) => [id, { ...detail, description: detail.description.trim() }]),
+    ) }),
     answers: Object.fromEntries(
       definition.aspects.map((aspect) => [aspect.id, answers[aspect.id]]),
     ),

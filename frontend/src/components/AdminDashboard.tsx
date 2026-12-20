@@ -22,6 +22,7 @@ import {
   tripContribution,
   verifiedFuelCycles,
 } from "../../../shared/src/trip-fuel";
+import { vehicleIncidents } from "../../../shared/src/fleet";
 import { settlementTotals } from "../../../shared/src/trip-settlement";
 import {
   latestCirculation,
@@ -101,7 +102,14 @@ export function dashboardMetrics(
   const statuses = catalogs.vehicles.map(
     (v) => latestCirculation(data, v.id)?.status ?? "unevaluated",
   );
+  const unresolved = new Set(catalogs.vehicles.flatMap((v) =>
+    vehicleIncidents(v.id, data, trips).filter((i) => !i.resolution).map((i) => i.sourceId),
+  ));
+  const critical = trips.reduce((sum, t) => sum + (["pre", "post"] as const).reduce((n, stage) =>
+    n + Object.entries(t[stage]?.faultDetails ?? {}).filter(([id, d]) =>
+      d.severity === "critical" && unresolved.has(`trip:${t.id}:${stage}:${id}`)).length, 0), 0);
   return {
+    critical,
     today,
     start,
     settled: settled.length,
@@ -232,6 +240,9 @@ export function AdminDashboard({
         </div>
       </section>
 
+      {m.critical > 0 && <div className="notice error" role="status">
+        <strong>{display(m.critical)} incidencias críticas sin resolver.</strong> Consulta el expediente de las unidades y coordina la revisión con Taller.
+      </div>}
       <div className="dash-tasks" aria-label="Accesos a pendientes">
         {tasks.map(({ title, count, action, icon: Icon, page }) => (
           <button
@@ -440,7 +451,7 @@ export function AdminDashboard({
             <div className="dash-coverage">
               <strong>Rendimiento medido</strong>
               <small>Ciclos conciliados que terminaron en el periodo.</small>
-              {m.measured.map(({ type, km, liters, cycles, units }) => (
+              {m.measured.map(({ type, km, liters, cents, cycles, units }) => (
                 <div className="dash-fuel-row" key={type}>
                   <span>
                     {type === "diesel" ? "Diésel" : "Gasolina"}
@@ -452,6 +463,7 @@ export function AdminDashboard({
                     {liters > 0
                       ? `${display(km / liters)} km/L`
                       : "Sin medición"}
+                    <small>{km > 0 ? `${displayCurrency(cents / km)}/km · ${display(km)} km medidos` : ""}</small>
                   </strong>
                 </div>
               ))}

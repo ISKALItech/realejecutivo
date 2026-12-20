@@ -417,6 +417,10 @@ const commandSchema = z.discriminatedUnion('type', [
       templateId: id.optional(),
       odometer: z.number().int().min(0).max(1_000_000_000).optional(),
       articleCounts: z.record(id, integer).optional(),
+      faultDetails: z.record(id, z.object({
+        severity: z.enum(['minor', 'attention', 'critical']),
+        description: z.string().trim().min(1).max(500),
+      }).strict()).optional(),
       faultActions: z
         .record(id, z.enum(['report', 'request', 'damage']))
         .optional(),

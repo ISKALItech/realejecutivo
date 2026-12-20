@@ -1,6 +1,9 @@
 # Real Ejecutivo — Estado del proyecto
 
-**Actualización:** 2 de diciembre de 2026.
+**Actualización:** 20 de diciembre de 2026.
+
+**Ampliación del piloto (20/12):** Pre/Post trip conserva el formato y añade clasificación leve, requiere atención o crítica y descripción por aspecto fallido; adjuntos opcionales después de guardar, también para fallas mecánicas. El expediente conserva autor, etapa y vínculo; el chofer solo adjunta a incidencias de su viaje abierto. El tablero de Administración muestra incidencias críticas sin resolver y costo ponderado de combustible por km, separado por tipo y basado exclusivamente en ciclos conciliados. No modifica permisos de circulación, registros anteriores ni esquema PostgreSQL. Las cifras no son costo operativo total ni utilidad neta. Pendiente: validación con usuarios y datos operativos, metas por tipo de unidad/ruta, costos fijos y prueba de punta a punta en piloto.
+
 **Estado general:** MVP en desarrollo. Autenticación y flujos operativos conectados a backend/PostgreSQL, sin persistencia operativa en localStorage. **No está listo para producción.**
 
 **Candidato de interfaz y Resumen del 02/12:** [operación por rol y Resumen de Administración](docs/diseno/iteracion-04-operacion-por-rol.md). Incorporado al código para revisión; el piloto publicado no se ha cambiado con esta entrega.

@@ -110,13 +110,12 @@ export function TripIncidents({
                     </p>
                     {photos &&
                       (item.id.startsWith("damage:") ||
-                        (item.id.startsWith("trip:") &&
-                          item.title.startsWith("Golpe · "))) && (
+                        item.id.startsWith("trip:")) && (
                         <DamagePhotos
                           key={item.id}
                           tripId={tripId}
                           sourceId={item.id}
-                          writable={canAddPhotos}
+                          writable={canAddPhotos && (!item.id.startsWith("trip:") || item.id.startsWith(`trip:${tripId}:`))}
                         />
                       )}
                   </section>
