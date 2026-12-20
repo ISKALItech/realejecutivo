@@ -91,6 +91,7 @@ export class OperationsService {
         ? { ...r, intervalDays: 30, version: r.version + 1 }
         : r,
     );
+    if (user.role !== 'ADMIN') delete state.costPlans;
     if (user.role === 'DRIVER') {
       const articles = state.workbench.workshop?.articles ?? [];
       state.catalogs.products = [];

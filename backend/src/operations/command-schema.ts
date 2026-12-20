@@ -99,6 +99,23 @@ const review = z
   .strict();
 const client = { id: id.optional(), clientId: id };
 const commandSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('cost.plan.save'),
+    input: z.object({
+      unitId: id,
+      month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/),
+      plannedKm: z.number().int().min(1).max(100000),
+      depreciationCents: z.number().int().min(0).max(100000000),
+      insurancePermitsCents: z.number().int().min(0).max(100000000),
+      fixedPayrollCents: z.number().int().min(0).max(100000000),
+      adminCents: z.number().int().min(0).max(100000000),
+      otherFixedCents: z.number().int().min(0).max(100000000),
+      tiresCentsPerKm: z.number().int().min(0).max(100000),
+      maintenanceCentsPerKm: z.number().int().min(0).max(100000),
+      fuelType: z.enum(['diesel','gasoline']),
+      targetKmPerLiter: z.number().positive().max(100),
+    }).strict(),
+  }).strict(),
   z
     .object({
       type: z.literal('workshop.save'),

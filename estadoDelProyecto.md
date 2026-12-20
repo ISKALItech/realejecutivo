@@ -2,6 +2,9 @@
 
 **Actualización:** 20 de diciembre de 2026.
 
+**Planeación financiera (tercera iteración 20/12):** Administración → Rentabilidad y costos → Planeación financiera y cotización. Guarda presupuestos por unidad y mes con kilometraje previsto, depreciación, seguros/permisos, nómina fija asignada, administración, otros fijos, reservas de llantas y mantenimiento por km y meta de rendimiento. Solo Administración lee y modifica los planes; los cambios quedan en eventos auditados. El comparativo muestra costo directo medido y costo integral estimado (presupuesto por km más costo directo medido del mes); el simulador usa kilómetros totales, combustible previsto, gastos y comisión sobre venta para calcular equilibrio y tarifa para margen objetivo. Alerta visual cuando dos o más ciclos conciliados de los últimos 90 días están por debajo de la meta. No imputa gastos de taller reales al presupuesto, no emite cotizaciones ni modifica liquidaciones, comisiones, tarifas o registros históricos. Se requiere captura administrativa de costos reales y validar método de asignación; no equivale a cierre contable.
+
+
 **Inteligencia operativa (segunda iteración 20/12):** Administración → Rentabilidad y costos permite comparar liquidaciones por unidad, operador titular o destino; filtros de periodo, tipo y unidad; kilómetros, valor, gastos, comisión, margen y costo directo por km medido. Incluye cobertura por grupo y acceso a todos sus viajes. Los viajes con dos operadores pertenecen al grupo del titular, no se cuentan dos veces. Taller muestra costos registrados separados por fecha de movimiento/servicio, sin imputarlos arbitrariamente a viajes. Combustible añade acumulados ponderados por unidad y tipo de combustible, con ciclos, litros, km, MXN/km y MXN/L. No se crean cuentas contables, metas arbitrarias ni costos fijos; falta acordar método de distribución de seguros, depreciación, nómina y demás costos generales. No modifica datos históricos ni permisos.
 
 

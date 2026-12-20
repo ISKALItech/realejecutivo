@@ -11,3 +11,5 @@ export * from "./storage";
 export * from "./operations";
 export * from "./unit-records";
 export * from "./workshop";
+
+export * from "./fleet-costs";

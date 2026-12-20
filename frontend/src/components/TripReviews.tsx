@@ -48,6 +48,7 @@ import {
 } from "./TripFuel";
 import { verifiedFuelCycles } from "../../../shared/src/trip-fuel";
 import { Modal } from "./Modal";
+import { FleetCostPlanning } from "./FleetCostPlanning";
 import { FleetPerformance } from "./FleetPerformance";
 import { DamagePhotos } from "./DamagePhotos";
 import { TripIncidents } from "./TripIncidents";
@@ -278,6 +279,7 @@ export function TripReviews({
           onOpen={(id) => open("detail", id)}
         />
       )}
+      {showMargin && report === "margin" && <FleetCostPlanning vehicles={vehicles} cycles={cycles} cases={cases} />}
       {!summaryOnly && (
         <section
           className={`card trip-case-list ${driverPortal && own.length && !onlySettlements ? "active-trip-work" : ""}`}

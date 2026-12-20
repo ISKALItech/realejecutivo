@@ -58,13 +58,17 @@ import {
   type TripSettlementInput,
 } from "./trip-settlement";
 
+import { validateCostPlan, type CostPlan, type CostPlanInput } from "./fleet-costs";
+
 export type OperationsState = {
+  costPlans?: CostPlan[];
   catalogs: Catalogs;
   workbench: Workbench;
   trips: TripCase[];
 };
 import { changeWorkshop, workshop, type WorkshopChange } from "./workshop";
 export type Command =
+  | { type: "cost.plan.save"; input: CostPlanInput }
   | { type: "workshop.save"; change: WorkshopChange }
   | {
       type: "parts.confirm";
@@ -265,6 +269,14 @@ export function applyCommand(
     }
   };
   switch (command.type) {
+    case "cost.plan.save": {
+      vehicle(command.input.unitId);
+      validateCostPlan(command.input);
+      const plan: CostPlan = { ...command.input, revision: sequence, savedAt: new Date().toISOString(), savedBy: user.name };
+      // Keep previous revisions in the audit event; current plan is keyed by unit and month.
+      next.costPlans = [...(next.costPlans ?? []).filter((p) => p.unitId !== plan.unitId || p.month !== plan.month), plan];
+      break;
+    }
     case "workshop.save":
       next.workbench = changeWorkshop(
         next.workbench,
